@@ -19,6 +19,27 @@
 
 <div id="hud-stats" aria-label="小镇概况"></div>
 
+<div id="hud-strip" aria-label="快捷导航与刷新控制">
+  <form id="jump-box" class="hud-pill" autocomplete="off">
+    <img id="jump-icon" class="px" alt="" width="15" height="15">
+    <input id="jump-input" type="text" placeholder="坐标 3,0 / 3,0:7,7 / 地名 (G)" aria-label="跳转坐标或地名">
+    <button type="submit" class="hud-mini-btn" title="定位跳转 (Enter)">直达</button>
+    <div id="jump-suggest" class="frame paper" hidden></div>
+  </form>
+
+  <div id="refresh-box" class="hud-pill">
+    <select id="refresh-select" aria-label="刷新频率" title="切换轮询刷新频率"></select>
+    <button type="button" id="btn-refresh" class="hud-mini-btn" title="立即刷新最新数据">↻ 刷新</button>
+    <span id="badge-local" class="feed-badge" hidden></span>
+    <span id="badge-spectator" class="feed-badge" hidden></span>
+  </div>
+
+  <div id="hud-actions" class="hud-pill">
+    <button type="button" id="btn-social" class="hud-mini-btn accent" title="打开私聊、广播与帖子留言">社交<span id="social-badge" class="pill-count" hidden>0</span></button>
+    <button type="button" id="btn-workshop" class="hud-mini-btn royal" title="自定义美术资产与霓猫公爵府预览">美术工坊</button>
+  </div>
+</div>
+
 <div id="location" class="frame paper" hidden></div>
 
 <div id="clock" class="frame wood" title="点击切换：自动 / 白天 / 夜晚">
@@ -34,8 +55,9 @@
   <button class="frame btn" data-act="zoom-in" title="放大 (+)">＋</button>
   <button class="frame btn" data-act="zoom-out" title="缩小 (-)">－</button>
   <button class="frame btn" data-act="fit" title="全景 (F)">全景</button>
+  <button class="frame btn" data-act="market" title="全镇行情 K 线">行情</button>
   <button class="frame btn" data-act="me" id="btn-me" title="跟随我的角色 (M)" hidden>找我</button>
-  <button class="frame btn on" data-act="fog" id="btn-fog" title="切换反作弊迷雾 (G)" hidden>迷雾</button>
+  <button class="frame btn on" data-act="fog" id="btn-fog" title="切换反作弊迷雾 (V)" hidden>迷雾</button>
   <button class="frame btn" data-act="panel" id="btn-panel" title="收起/展开面板">面板</button>
 </nav>
 
@@ -52,9 +74,22 @@
   </div>
 </div>
 
+<div id="coord-readout" class="frame dark" hidden></div>
+
 <div id="hotbar" hidden></div>
 <div id="toast" aria-live="polite"></div>
 <div id="tooltip" class="frame dark" hidden></div>
+
+<div id="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div id="modal-card" class="frame wood">
+    <div id="modal-head">
+      <div id="modal-title-wrap"><b id="modal-title"></b><span id="modal-sub"></span></div>
+      <button type="button" id="modal-close" class="subtab" title="关闭 (Esc)">✕ 关闭</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
 <div id="fatal" hidden></div>
 
 <script type="module" src="js/main.js"></script>

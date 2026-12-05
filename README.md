@@ -17,8 +17,8 @@ python3 server.py --port 9000 --upstream http://127.0.0.1:8000   # 指向本地/
 
 1. 托管 `public/` 里的静态前端；
 2. 转发公开的 `/api/spectator/*`（线上没开 CORS，所以需要同源转发）；
-3. 如果本机有 `~/.whale-town/credentials.json`，额外提供 **只读** 的 `/local/me`、`/local/block`、`/local/orders`、`/local/journal`，
-   用来显示"我的角色"以及该角色脚下所在区块的局部实时视野。Token 只在服务端附加到上游请求，不会发给浏览器；这个服务没有任何写接口，默认只监听 127.0.0.1。
+3. 如果本机有 `~/.whale-town/credentials.json`，额外提供 **只读** 的 `/local/me`、`/local/block`、`/local/orders`、`/local/inbox`（固定 `peek=true` 绝不标记已读）、`/local/dm-thread`、`/local/forum-post`、`/local/landmarks`、`/local/journal` 与 `/local/social`，
+   用来显示"我的角色"、脚下区块局部实时视野、双向私聊气泡与论坛帖子全文留言。Token 只在服务端附加到上游请求，不会发给浏览器；所有转发结果与日志都会脱敏敏感字段；这个服务没有任何写接口，默认只监听 127.0.0.1。
 
 前端只用相对路径请求 `/api/spectator/*`，所以把 `public/` 整个目录放到小镇服务端同源托管也能直接跑（此时没有 `/local/*`，自动退化为纯观战）。
 
@@ -35,10 +35,15 @@ python3 server.py --port 9000 --upstream http://127.0.0.1:8000   # 指向本地/
 | 居民跨区移动 | 沿道路走到新区块 |
 | 本机 Agent | 黄雨帽提灯小人、脚下区块实时视野、底部背包栏、体力（饥饿）条、技能与资质、行动日志 |
 | 现实时间 | 昼夜光照、路灯与窗户亮灯、灯塔光束（点时钟可切换 自动/白天/夜晚） |
+| 全镇行情 & K 线 | 侧栏「行情」页签 + 底部「行情」按钮：24h 公开成交榜单（成交量/额、迷你走势图、涨跌幅、分类与搜索筛选），点击任意品种展开交互式 OHLCV 蜡烛图（15m/1h/4h/1d、MA5/MA10、按品质切换） |
+| 社交与论坛直看 | 侧栏「社交」页签 + HUD 快捷入口：无损 `peek=true` 查看收件箱、所有双向私聊气泡、广播与艺术品鉴；点击任意论坛帖弹窗直看全文与全部楼层留言 |
+| 坐标快速直达 | 顶部坐标搜索栏（快捷键 `G` / `/`），支持区块坐标（`3,0`）、子格坐标（`A:3,0:9,9`）、中文区块名模糊搜索，附地图脉冲信标与右下角实时悬停坐标 |
+| 刷新频率与延迟提示 | 支持切换「即时(本地2s) / 10秒 / 30秒 / 1分钟 / 5分钟」及手动立即刷新；HUD 透明区分本机 0s 实时视野与官网反作弊 5 分钟延迟脱敏快照 |
+| 社区自定义美术资产 | 声明式 `public/custom-assets/manifest.json` + HUD「美术工坊」，支持按地标主人/地块/建筑/居民注册专属 PNG 或像素皮肤（内置「霓猫公爵府」与「霓猫公爵」首发示范资产，纯观战开箱即见；本地上传仅存 `localStorage`） |
 
-操作：拖拽平移，滚轮/双指缩放，双击进入区块，点小人查看并跟随；`+`/`-` 缩放，`F` 全景，`M` 找到自己的角色，`Esc` 取消选择。
+操作：拖拽平移，滚轮/双指缩放，双击进入区块，点小人查看并跟随；`+`/`-` 缩放，`F` 全景，`M` 找到自己的角色，`G`/`/` 坐标直达，`V` 切换迷雾，`Esc` 取消选择/关闭弹窗。
 
-网址参数：`?block=2,2`、`?follow=me`、`?light=day|night`、`?tab=feed|rank|news|forum|me`、`?zoom=2`、
+网址参数：`?block=3,0`、`?grid=A:3,0:9,9`、`?follow=me`、`?light=day|night`、`?tab=town|market|feed|social|rank|news|forum|me`、`?zoom=2`、
 `?demo=1`（在广场播放几条**虚构**的演示事件，用来预览动画，不影响电报列表）。
 
 `/gallery.html` 是全部像素素材的图鉴页。
@@ -49,7 +54,10 @@ python3 server.py --port 9000 --upstream http://127.0.0.1:8000   # 指向本地/
 server.py            本地服务（静态托管 + 只读转发）
 public/
   index.html, css/ui.css
-  js/sprites.js      程序化像素素材：小人、树木、建筑、作物、图标
+  js/sprites.js      程序化像素素材：小人、树木、建筑、地标、作物、图标
+  js/kline.js        零依赖商品行情 K 线图与迷你走势图渲染
+  js/assets.js       社区自定义美术资产引擎（manifest.json + 透明抠图 + 本地覆盖）
+  custom-assets/     社区声明式美术资产注册表（manifest.json 与 PNG 贴图）
   js/world.js        总览数据 → 瓦片地图、摆件、可行走网格、寻路、地形烘焙
   js/actors.js       居民小人的行为与粒子/飞行物特效
   js/game.js         镜头、输入、事件动画、农田、昼夜与渲染

@@ -512,6 +512,105 @@ const BUILDERS = {
       return {};
     });
   },
+  LANDMARK() {
+    return spr(54, 58, (g) => {
+      // Stepped marble plinth
+      R(g, P.stoneD, 5, 48, 44, 7); R(g, P.stone, 7, 45, 40, 5); R(g, P.stoneL, 7, 45, 40, 1);
+      R(g, P.cream, 10, 42, 34, 4); R(g, P.gold, 10, 42, 34, 1);
+      // Four classical columns + central monument hall
+      R(g, '#ded7ca', 12, 22, 30, 20); R(g, '#b8b0a0', 12, 22, 30, 2);
+      for (const cx of [11, 19, 32, 40]) {
+        R(g, P.stoneD, cx, 22, 4, 21); R(g, '#f2ede2', cx, 22, 3, 20); R(g, P.white, cx, 22, 1, 20);
+        R(g, P.gold, cx - 1, 21, 6, 2);
+      }
+      // Glowing arched gallery niche
+      R(g, P.ink2, 23, 27, 9, 15); R(g, '#3d5885', 24, 28, 7, 14);
+      R(g, P.goldL, 25, 30, 5, 6); R(g, P.white, 26, 31, 2, 2);
+      // Pediment & gilded dome roof
+      for (let r = 0; r < 10; r++) {
+        R(g, r % 3 === 2 ? P.roofBlueD : P.roofBlue, 8 + r * 2, 20 - r, 38 - r * 4, 1);
+      }
+      R(g, P.gold, 8, 20, 38, 1); R(g, P.gold, 25, 6, 4, 6); R(g, P.goldL, 26, 4, 2, 4);
+      return {
+        lights: [{ x: 25, y: 30, w: 5, h: 6, c: '#ffe89c' }],
+        glow: { x: 27, y: 26, r: 34, c: '255,225,140' },
+      };
+    });
+  },
+  dukePalace() {
+    // Built-in grand procedural pixel-art fallback for "霓猫公爵府"
+    return spr(92, 82, (g) => {
+      const mbl = '#dcdbe6', mblL = '#f4f3fa', mblD = '#9c9bb0', mblDD = '#68677c';
+      const roof = '#252f52', roofL = '#3e4c7a', roofD = '#171d36';
+      const purp = '#7a42c4', purpL = '#c084ff', cyan = '#66e3ff', gold = '#f4c53c', goldL = '#fff0a8', goldD = '#b8821c';
+      const lights = [];
+
+      // Grand stepped front staircase & wide marble terrace
+      R(g, mblDD, 4, 64, 84, 14); R(g, mbl, 5, 63, 82, 13); R(g, mblL, 5, 63, 82, 2);
+      R(g, mblDD, 30, 68, 32, 11);
+      for (let s = 0; s < 5; s++) {
+        R(g, s % 2 ? mbl : mblL, 32 - s, 69 + s * 2, 28 + s * 2, 2);
+        R(g, mblD, 32 - s, 70 + s * 2, 28 + s * 2, 1);
+      }
+      // Lower colonnade pillars + dark warm-lit windows
+      R(g, '#3d3952', 7, 50, 78, 14);
+      for (let px = 8; px <= 80; px += 9) {
+        R(g, mblD, px, 48, 4, 16); R(g, mblL, px, 48, 2, 16); R(g, gold, px - 1, 48, 6, 1);
+      }
+      for (const wx of [13, 22, 66, 75]) {
+        R(g, '#524468', wx, 53, 4, 8); R(g, '#ffd978', wx + 1, 54, 2, 6);
+        lights.push({ x: wx + 1, y: 54, w: 2, h: 6, c: '#ffe088' });
+      }
+      // Upper balcony railing + second-floor gallery
+      R(g, mblL, 6, 46, 80, 3); R(g, goldD, 6, 48, 80, 1);
+      R(g, mbl, 10, 34, 72, 12); R(g, mblD, 10, 44, 72, 2);
+      for (let px = 12; px <= 78; px += 8) {
+        R(g, mblL, px, 35, 2, 10);
+      }
+      // Twin flanking lantern turrets
+      for (const tx of [10, 70]) {
+        R(g, mblD, tx, 20, 12, 24); R(g, mbl, tx + 1, 20, 9, 24); R(g, mblL, tx + 1, 20, 3, 24);
+        R(g, gold, tx - 1, 20, 14, 2); R(g, '#3d3550', tx + 2, 13, 8, 7);
+        R(g, '#ffd66b', tx + 3, 14, 6, 5); R(g, '#fff6c8', tx + 4, 15, 4, 3);
+        lights.push({ x: tx + 3, y: 14, w: 6, h: 5, c: '#ffe48a' });
+        for (let r = 0; r < 10; r++) {
+          const hw = Math.max(1, 6 - Math.floor(r * 0.6));
+          R(g, r % 3 === 2 ? roofD : roof, tx + 6 - hw, 12 - r, hw * 2, 1);
+        }
+        R(g, gold, tx + 5, 1, 2, 3); R(g, goldL, tx + 5, 1, 1, 2);
+      }
+      // Central grand palace pavilion + tiered midnight-navy & gold roof
+      R(g, mbl, 26, 26, 40, 26); R(g, mblL, 27, 26, 4, 26); R(g, mblD, 62, 26, 4, 26);
+      for (let r = 0; r < 18; r++) {
+        const inset = Math.floor(r * 0.65);
+        R(g, r % 4 === 3 ? roofD : r < 3 ? roofL : roof, 23 + inset, 25 - r, 46 - inset * 2, 1);
+      }
+      R(g, gold, 22, 25, 48, 2); R(g, gold, 34, 7, 24, 2); R(g, goldL, 35, 6, 22, 1);
+      R(g, gold, 35, 4, 2, 3); R(g, gold, 55, 4, 2, 3);
+      // Central gable arch & glowing neon-cat stained-glass rose window!
+      R(g, gold, 32, 28, 28, 22); R(g, roofD, 34, 30, 24, 18);
+      blob(g, purp, 46, 38, 9, 8);
+      blob(g, purpL, 46, 38, 7, 6);
+      blob(g, cyan, 46, 38, 4, 4);
+      // Iconic golden-outlined cat silhouette inside the rose window
+      R(g, roofD, 43, 35, 2, 2); R(g, roofD, 47, 35, 2, 2); // cat ears
+      R(g, roofD, 43, 37, 6, 4);
+      R(g, cyan, 44, 38, 1, 1); R(g, cyan, 47, 38, 1, 1); // glowing cat eyes
+      lights.push({ x: 40, y: 33, w: 12, h: 10, c: '#c99bff' });
+      // Grand illuminated palace portal arch
+      R(g, gold, 38, 52, 16, 17); R(g, '#523426', 40, 54, 12, 15);
+      R(g, '#ffd978', 41, 55, 10, 14); R(g, '#fff8d0', 43, 57, 6, 12);
+      lights.push({ x: 41, y: 55, w: 10, h: 14, c: '#ffe89c' });
+      // Flying royal neon-purple & cyan banners
+      for (const [bx, col] of [[24, cyan], [30, purpL], [60, purpL], [66, cyan]]) {
+        R(g, goldD, bx, 38, 1, 10); R(g, col, bx + 1, 39, 5, 2); R(g, gold, bx + 1, 41, 4, 1);
+      }
+      return {
+        lights,
+        glow: { x: 46, y: 40, r: 58, c: '215,155,255' },
+      };
+    }, { ay: 79 });
+  },
 };
 
 /* ----------------------------------------------------------------- props */
@@ -633,7 +732,7 @@ export function modelFamily(modelName) {
   return MODEL_FAMILIES.find((f) => f.match.test(name)) || MODEL_FAMILIES[MODEL_FAMILIES.length - 1];
 }
 
-export function lookFor(id, modelName, isMe = false) {
+export function lookFor(id, modelName, isMe = false, customResident = null) {
   const h = hashStr(String(id));
   const r = mulberry32(h);
   const look = {
@@ -646,9 +745,31 @@ export function lookFor(id, modelName, isMe = false) {
     hatColor: HATC[Math.floor(r() * HATC.length)],
     scarf: modelFamily(modelName).color,
     lantern: false,
+    catEars: false,
+    crown: false,
+    royalCloak: false,
   };
   if (isMe) Object.assign(look, { hat: 1, hatColor: '#f2c230', shirt: '#f2c230', pants: '#2f3a4a', hair: '#e8dcc8', hairStyle: 0, lantern: true });
-  look.key = [look.skin, look.hair, look.hairStyle, look.shirt, look.pants, look.hat, look.hatColor, look.scarf, look.lantern ? 1 : 0].join('');
+  if (customResident && customResident.style === 'duke_royal') {
+    Object.assign(look, {
+      shirt: customResident.cloakColor || '#4f2878',
+      pants: '#221833',
+      hair: customResident.hairColor || '#ebe3f8',
+      hairStyle: 1,
+      scarf: customResident.trimColor || '#f4c53c',
+      hat: 5,
+      hatColor: customResident.trimColor || '#f4c53c',
+      catEars: customResident.catEars !== false,
+      crown: customResident.crown !== false,
+      royalCloak: true,
+      lantern: isMe || true,
+    });
+  }
+  look.key = [
+    look.skin, look.hair, look.hairStyle, look.shirt, look.pants,
+    look.hat, look.hatColor, look.scarf, look.lantern ? 1 : 0,
+    look.catEars ? 1 : 0, look.crown ? 1 : 0, look.royalCloak ? 1 : 0,
+  ].join('');
   return look;
 }
 
@@ -665,6 +786,22 @@ function drawHat(g, L, ox, oy, view) {
   if (L.hat === 2) { r(c, 2, -1, 10, 4); r(d, 2, 2, 10, 1); if (view === 'front') r(d, 2, 3, 10, 1); if (view === 'side') r(d, 8, 3, 6, 1); }
   if (L.hat === 3) { r(c, 2, 1, 10, 2); r(d, 2, 2, 10, 1); if (view !== 'front') r(c, 1, 3, 1, 3); }
   if (L.hat === 4) { r(c, 2, -2, 10, 5); r(d, 2, 2, 10, 1); r('#f6f1e6', 6, -3, 2, 1); }
+  if (L.hat === 5) {
+    // Royal neon cat-ears + golden duke crown (kept within oy-2 so walking bob never clips outline)
+    if (L.catEars) {
+      if (view === 'side') {
+        r('#3a205c', 4, -2, 3, 3); r('#c58cff', 5, -1, 1, 2);
+      } else {
+        r('#3a205c', 1, -2, 3, 3); r('#c58cff', 2, -1, 1, 2);
+        r('#3a205c', 10, -2, 3, 3); r('#c58cff', 11, -1, 1, 2);
+      }
+    }
+    if (L.crown) {
+      r(d, 4, 0, 6, 1); r(c, 4, -1, 6, 1);
+      r(c, 4, -2, 1, 1); r('#fff0a8', 6, -2, 2, 1); r(c, 9, -2, 1, 1);
+      r('#66e3ff', 6, -1, 2, 1);
+    }
+  }
 }
 
 function drawChar(g, L, view, frame) {
@@ -794,6 +931,11 @@ const ICONS = {
   sun: ['.....g......', '.g...g...g..', '..g.....g...', '....kkkk....', '...kLLggk...', 'gg.kLgggk.gg', '...kggggk...', '...kgggGk...', '....kkkk....', '..g.....g...', '.g...g...g..'],
   moon: ['............', '....kkkk....', '...kSSSk....', '..kSSSk.....', '.kSSSk......', '.kSSsk......', '.kSSsk....k.', '.kSsssk..kk.', '..kssskkksk.', '...kssssssk.', '....kkkkkk..'],
   pot: ['...w..w.....', '....w..w....', '..kkkkkkkk..', '.kssssssssk.', 'kkSSSSSSSSkk', 'kskkkkkkkksk', '.kssSSssssk.', '.kssssssssk.', '..kssssssk..', '...koorrk...', '..kkkkkkkk..'],
+  chat: ['............', '.kkkkkkkkkk.', 'kwwwwwwwwwwk', 'kwkkwwkkwwkk', 'kwwwwwwwwwwk', 'kwkkkkkwwwwk', 'kwwwwwwwwwwk', '.kkkkkkkkkk.', '...kkk......', '..kk........', '............'],
+  compass: ['...kkkkkk...', '..kcckkcck..', '.kcckrrkcck.', 'kcckrrrrkcck', 'kckcckkcckck', 'kcckbbbbkcck', '.kcckbbkcck.', '..kcckkcck..', '...kkkkkk...', '............', '............'],
+  palette: ['...kkkkkk...', '..kcccccck..', '.kcrccgccck.', 'kccbccpcccck', 'kccncccckcck', 'kcccckkcccck', '.kcccccccck.', '..kkkkkkkk..', '............', '............', '............'],
+  crown: ['............', '..k..kk..k..', '.kgkkLLkkgk.', '.kggggggggk.', '.kgbgLLgbgk.', '.kggggggggk.', '.kGGGGGGGGk.', '..kkkkkkkk..', '............', '............', '............'],
+  chart: ['............', '.k........k.', '.k...k..r.k.', '.k..knk.rk..', '.k.k.nkrrk..', '.k.k.nkrrk..', '.k.k.nk.rk..', '.krr..k..k..', '.krr........', '.kkkkkkkkkk.', '............'],
 };
 
 /* ------------------------------------------------------------- registry */

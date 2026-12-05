@@ -2,10 +2,20 @@
 import { state, refreshOverviewSoon } from './store.js';
 import { clamp, hashStr, truncate } from './util.js';
 import { CONFIG, sanitizeText } from './config.js';
-import { generateWorld, bakeTerrain, worldSignature, roadTier, tollTier, blockIdAtPixel, nearestWalkable, TILE, BW, BH, WORLD_W, WORLD_H } from './world.js';
+import { generateWorld, bakeTerrain, worldSignature, roadTier, tollTier, blockIdAtPixel, subGridToWorld, subGridAtPixel, nearestWalkable, TILE, BW, BH, WORLD_W, WORLD_H } from './world.js';
 import { Actor, Effects } from './actors.js';
 import { sprite, makeCanvas, iconCanvas, whaleSprite, cropSprite, bedSprite, CROP_CODES } from './sprites.js';
 import { eventPeople, eventRoad, transferSummary } from './events.js';
+import {
+  resolveLandmarkSprite,
+  resolveBuildingSprite,
+  getBlockDecorations,
+  isCustomAssetsEnabled,
+  isShowcaseVisible,
+  getShowcaseGridEntries,
+  parseGridId,
+  onAssetsChange,
+} from './assets.js';
 
 const SEA = '#2b72b8';
 const CAP = { plaza: 46, market: 28, port: 24 };
@@ -15,7 +25,7 @@ const AMBIENT_HIGH_CAP = { plaza: 16, market: 12, port: 12 };
 const TOLL_COL = ['#4f9a43', '#d99a2b', '#c8473a'];
 const TOLL_PILL = ['畅', '忙', '堵'];
 const TOLL_LABEL = ['畅通', '繁忙', '拥堵'];
-const BUILDING_NAME = { WAREHOUSE: '扩建仓库', TRADE_POST: '自助挂单亭', RELAY_BEACON: '信号中继塔', WORKSHOP: '制造工坊', KITCHEN: '烹饪厨房' };
+const BUILDING_NAME = { LANDMARK: '艺术地标', WAREHOUSE: '扩建仓库', TRADE_POST: '自助挂单亭', RELAY_BEACON: '信号中继塔', WORKSHOP: '制造工坊', KITCHEN: '烹饪厨房' };
 const FONT = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif';
 
 function makeMistSprites() {
@@ -75,6 +85,9 @@ export class Game {
     this.recent = new Map(); // resident id -> last event time (priority for the visible cap)
     this.plots = new Map(); // farm plots learned from events + per-block counts
     this.merchants = new Map(); // block_id -> public merchant marker on map
+    this.landmarks = new Map(); // grid_id/key -> landmark or custom palace marker on map
+    this.dukeLandmarkBuilt = false;
+    this.beacon = null; // pulsing coordinate locator reticle
     this.sparkT = 0;
     this.whale = { s: 0.12, phase: 'under', timer: 5, flip: false, spoutT: 0 };
     this.smokeT = 0;
@@ -85,6 +98,7 @@ export class Game {
     this.last = performance.now();
     this.bindInput();
     this.resize();
+    onAssetsChange(() => this.refreshCustomAssets());
     window.addEventListener('resize', () => this.resize());
     const loop = (now) => { this.frame(now); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
@@ -159,9 +173,9 @@ export class Game {
     this.tgt.x = clamp(this.tgt.x, 0, this.worldW); this.tgt.y = clamp(this.tgt.y, 0, this.worldH);
   }
 
-  focusBlock(id, zoomIn = true) {
+  focusBlock(id, zoomIn = true, { beacon = false, label = '' } = {}) {
     const b = this.world?.blocks[id];
-    if (!b) return;
+    if (!b) return false;
     this.follow = null;
     this.selectedBlock = id;
     this.tgt.x = b.cx; this.tgt.y = b.cy;
@@ -171,7 +185,52 @@ export class Game {
       this.tgt.zoom = fitting.length ? fitting[fitting.length - 1] : this.levels[0];
       if (this.tgt.zoom === this.fitZoom && this.levels[1]) this.tgt.zoom = this.levels[1];
     }
+    if (beacon) {
+      const now = performance.now();
+      this.beacon = { blockId: id, gx: null, gy: null, x: b.cx, y: b.cy, tileW: 0, tileH: 0, label: label || `${id} ${b.name}`, startedAt: now, until: now + 16000 };
+      this.fx.sparkle(b.cx, b.cy - 6, 18, ['#ffe07a', '#7cf0ff', '#ffffff']);
+    }
     this.hooks.onSelectBlock?.(id);
+    return true;
+  }
+
+  focusGrid(blockId, gx, gy, { label = '', zoomIn = true } = {}) {
+    if (!this.world) return false;
+    const dim = state.overview?.town?.block_grid_dim || 15;
+    const pos = subGridToWorld(this.world, blockId, gx, gy, dim);
+    if (!pos) return false;
+    this.follow = null;
+    this.selectedBlock = blockId;
+    this.tgt.x = pos.x; this.tgt.y = pos.y;
+    if (zoomIn) {
+      const targetIdx = Math.min(3, this.levels.length - 1);
+      this.tgt.zoom = Math.max(this.levels[targetIdx] || 2, this.tgt.zoom);
+    }
+    const now = performance.now();
+    this.beacon = {
+      blockId,
+      gx: pos.gx,
+      gy: pos.gy,
+      x: pos.x,
+      y: pos.y,
+      tileW: pos.tileW,
+      tileH: pos.tileH,
+      label: label || `${blockId}:${pos.gx},${pos.gy} ${pos.block.name}`,
+      startedAt: now,
+      until: now + 20000,
+    };
+    this.fx.sparkle(pos.x, pos.y - 6, 22, ['#ffe07a', '#7cf0ff', '#d49cff', '#ffffff']);
+    this.hooks.onSelectBlock?.(blockId);
+    return true;
+  }
+
+  clearBeacon() {
+    this.beacon = null;
+  }
+
+  refreshCustomAssets() {
+    for (const a of this.actors.values()) a.refreshLook();
+    if (this.world) this.syncLandmarks(state.overview);
   }
 
   localRoadFor(a, b) {
@@ -244,7 +303,7 @@ export class Game {
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
-    c.addEventListener('pointerleave', () => { this.hoverActor = null; this.hooks.onHover?.(null); });
+    c.addEventListener('pointerleave', () => { this.hoverActor = null; this.hooks.onHover?.(null); this.hooks.onHoverCoord?.(null); });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       const rect = c.getBoundingClientRect();
@@ -262,7 +321,7 @@ export class Game {
       if (id) this.focusBlock(id, true);
     });
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.metaKey || e.ctrlKey) return;
       const pan = 70 / this.cam.zoom;
       const k = e.key.toLowerCase();
       if (k === 'arrowleft' || k === 'a') { this.follow = null; this.tgt.x -= pan; }
@@ -273,8 +332,13 @@ export class Game {
       else if (k === '-' || k === '_') this.zoomStep(-1);
       else if (k === '0' || k === 'f') this.fit();
       else if (k === 'm') this.hooks.onFollowMe?.();
-      else if (k === 'g' && state.redacted) { this.fogEnabled = !this.fogEnabled; this.hooks.onToggleFog?.(this.fogEnabled); }
-      else if (k === 'escape') { this.selectedActor = null; this.follow = null; this.selectedBlock = null; this.hooks.onSelectBlock?.(null); }
+      else if (k === 'g' || k === '/') { this.hooks.onFocusJump?.(); e.preventDefault(); return; }
+      else if (k === 'v' && state.redacted) { this.fogEnabled = !this.fogEnabled; this.hooks.onToggleFog?.(this.fogEnabled); }
+      else if (k === 'escape') {
+        this.selectedActor = null; this.follow = null; this.selectedBlock = null; this.beacon = null;
+        this.hooks.onSelectBlock?.(null);
+        this.hooks.onEscape?.();
+      }
       else return;
       this.clampTarget();
       e.preventDefault();
@@ -307,6 +371,10 @@ export class Game {
       const s = m.spr;
       if (wx >= m.x - s.ax && wx <= m.x - s.ax + s.w && wy >= m.y - s.ay && wy <= m.y - s.ay + s.h) return { merchant: m };
     }
+    for (const lm of this.landmarks.values()) {
+      const s = lm.spr;
+      if (wx >= lm.x - s.ax && wx <= lm.x - s.ax + s.w && wy >= lm.y - s.ay && wy <= lm.y - s.ay + s.h) return { landmark: lm };
+    }
     for (let i = this.world.objects.length - 1; i >= 0; i--) {
       const o = this.world.objects[i];
       if (!o.building && !o.label) continue;
@@ -317,6 +385,11 @@ export class Game {
   }
 
   onHover(sx, sy, clientX, clientY) {
+    if (this.world) {
+      const [wx, wy] = this.screenToWorld(sx, sy);
+      const sub = subGridAtPixel(this.world, wx, wy, state.overview?.town?.block_grid_dim || 15);
+      this.hooks.onHoverCoord?.(sub);
+    }
     const a = this.pickActor(sx, sy);
     this.hoverActor = a ? a.id : null;
     let tip = null;
@@ -345,6 +418,29 @@ export class Game {
       } else if (t?.merchant) {
         const m = t.merchant.data;
         tip = { title: `公开行商 · ${m.merchant_name}`, sub: `收购 ${m.item_name} ×${m.quantity} · 第 ${m.round_no} 轮 · ${m.status}`, kind: 'merchant' };
+      } else if (t?.landmark) {
+        const lm = t.landmark;
+        const d = lm.data || {};
+        const title = lm.rule?.label || d.artwork_title || '艺术地标';
+        const parts = [];
+        if (lm.stage === 'reclaim') {
+          const pct = d.progress_pct != null ? ` ${d.progress_pct}%` : '';
+          parts.push(`破土开垦中${pct}${d.site_id ? ` (${d.site_id})` : ''}`);
+          if (d.remaining) {
+            const rem = Object.entries(d.remaining).filter(([k, v]) => k !== 'coins' && v > 0).map(([k, v]) => `${k}还差${v}`).join(' ');
+            if (rem) parts.push(rem);
+          }
+        } else if (lm.stage === 'showcase' || lm.isPreview) {
+          parts.push('社区定制地标（链上建成后自动同步实景信息）');
+        } else {
+          parts.push('已落成地标');
+        }
+        if (d.owner_nickname) parts.push(`府主 ${d.owner_nickname}`);
+        if (d.art_value) parts.push(`艺术值 ${d.art_value}`);
+        if (d.grid_id) parts.push(d.grid_id);
+        if (d.notice) parts.push(`「${d.notice}」`);
+        else if (lm.rule?.subtitle) parts.push(lm.rule.subtitle);
+        tip = { title: `★ ${title}`, sub: parts.join(' · '), kind: 'landmark' };
       } else if (t?.plot) {
         const p = t.plot, left = p.readyAt - Date.now() / 1000;
         const when = p.anon ? '生长中' : left <= 0 ? '已成熟，可以收获' : `还需 ${left > 3600 ? (left / 3600).toFixed(1) + ' 小时' : Math.ceil(left / 60) + ' 分钟'}成熟`;
@@ -398,11 +494,13 @@ export class Game {
       }
       for (const p of this.plots.values()) p.x = null;
       this.merchants.clear();
+      this.landmarks.clear();
     } else {
       for (const gte of this.world.gates) { const r = overview.roads.find((x) => x.road_id === gte.road.road_id); if (r) gte.road = r; }
     }
     this.syncPlots(overview);
     this.syncMerchants(overview);
+    this.syncLandmarks(overview);
     this.syncActors(diff);
     if (state.me) this.syncMyActor(state.me);
     if (state.localBlock) this.syncLocalBlock(state.localBlock);
@@ -444,8 +542,147 @@ export class Game {
     }
     this.syncPlots(state.overview);
     this.syncMerchants(state.overview);
+    this.syncLandmarks(state.overview);
     this.syncActors();
     if (state.me) this.syncMyActor(state.me);
+  }
+
+  syncLandmarks(overview = state.overview) {
+    if (!this.world) return;
+    this.landmarks.clear();
+    const dim = overview?.town?.block_grid_dim || 15;
+    const seen = new Set();
+    let dukeBuilt = false;
+    let dukeSite = null;
+
+    const placeLandmark = (lm, { isPreview = false, stage = 'built' } = {}) => {
+      if (!lm) return;
+      const parsed = parseGridId(lm.grid_id);
+      const bid = lm.block_id || parsed?.blockId;
+      if (!bid || !this.world.blocks[bid]) return;
+      const gx = parsed ? parsed.gx : (lm.gx ?? 9);
+      const gy = parsed ? parsed.gy : (lm.gy ?? 9);
+      const key = lm.grid_id || `${bid}:${gx},${gy}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      const pos = subGridToWorld(this.world, bid, gx, gy, dim);
+      if (!pos) return;
+      const { spr, rule } = resolveLandmarkSprite(lm);
+      if (!spr) return;
+      const isDuke = lm.owner_nickname === '霓猫公爵'
+        || key === 'A:3,0:9,9'
+        || (lm.owner_id && lm.owner_id === this.myId && state.me?.nickname === '霓猫公爵');
+      if (stage === 'built' && isDuke) dukeBuilt = true;
+      if (stage === 'reclaim' && isDuke) dukeSite = lm;
+      this.landmarks.set(key, {
+        id: key,
+        bid,
+        gridId: key,
+        gx: pos.gx,
+        gy: pos.gy,
+        x: pos.x,
+        y: pos.y + Math.round(pos.tileH * 0.35),
+        spr,
+        rule,
+        data: lm,
+        isLandmark: true,
+        isPreview,
+        stage, // 'built' | 'reclaim' | 'preview'
+        isCustom: !!rule,
+      });
+    };
+
+    for (const lm of overview?.top_landmarks || []) placeLandmark(lm, { stage: 'built' });
+
+    // Local journal built LANDMARK records
+    for (const bl of state.social?.built_landmarks || []) {
+      placeLandmark({
+        grid_id: bl.grid_id,
+        block_id: bl.block_id,
+        owner_id: bl.owner_id,
+        owner_nickname: bl.owner_nickname || '霓猫公爵',
+        artwork_title: '霓猫公爵府',
+      }, { stage: 'built' });
+    }
+
+    // Also include any LANDMARK building visible in the local agent's live block view.
+    const lb = state.localBlock;
+    if (lb?.block_id && Array.isArray(lb.buildings)) {
+      for (const bld of lb.buildings) {
+        if (bld.building_type !== 'LANDMARK') continue;
+        placeLandmark({
+          grid_id: bld.grid_id,
+          block_id: lb.block_id,
+          owner_id: bld.owner_id,
+          owner_nickname: bld.owner_nickname || (bld.owner_id === this.myId ? state.me?.nickname : ''),
+          artwork_title: bld.artwork_title || '艺术地标',
+          art_value: bld.effective_art_value || bld.art_value || 0,
+          notice: bld.notice || '',
+        }, { stage: 'built' });
+      }
+    }
+
+    // Active reclaim sites from local agent's journal (e.g. A:3,0:9,9 rcl_2f514703a3)
+    if (isCustomAssetsEnabled()) {
+      for (const rs of state.social?.reclaim_sites || []) {
+        if (!rs?.grid_id || seen.has(rs.grid_id)) continue;
+        placeLandmark({
+          ...rs,
+          artwork_title: rs.owner_nickname === '霓猫公爵' || rs.grid_id === 'A:3,0:9,9' ? '霓猫公爵府' : '开垦工地',
+        }, { isPreview: false, stage: 'reclaim' });
+      }
+    }
+
+    this.dukeLandmarkBuilt = dukeBuilt;
+    this.dukeReclaimSite = dukeSite;
+
+    // Community showcase & user-uploaded grid landmarks from manifest.json (visible to all public spectators by default).
+    if (isCustomAssetsEnabled() && isShowcaseVisible()) {
+      for (const entry of getShowcaseGridEntries()) {
+        if (seen.has(entry.gridId)) continue;
+        // Skip showcase if the same owner already has a real built landmark in this block
+        const ownerBuiltHere = entry.rule.owner && [...this.landmarks.values()].some(
+          (x) => x.stage === 'built' && x.bid === entry.blockId && x.data?.owner_nickname === entry.rule.owner
+        );
+        if (ownerBuiltHere) continue;
+        placeLandmark({
+          grid_id: entry.gridId,
+          block_id: entry.blockId,
+          gx: entry.gx,
+          gy: entry.gy,
+          site_id: entry.rule.siteId || '',
+          owner_nickname: entry.rule.owner || '',
+          artwork_title: entry.rule.label || '社区定制地标',
+          notice: entry.rule.subtitle || '',
+        }, { isPreview: false, stage: 'showcase' });
+      }
+    }
+
+    // Optional custom block-level decorations from manifest.blocks
+    for (const b of Object.values(this.world.blocks)) {
+      const decors = getBlockDecorations(b.id);
+      decors.forEach(({ rule, spr }, idx) => {
+        const key = `decor:${b.id}:${idx}`;
+        const gx = rule.gx ?? 7, gy = rule.gy ?? 7;
+        const pos = subGridToWorld(this.world, b.id, gx, gy, dim) || { x: b.cx, y: b.cy, gx, gy };
+        this.landmarks.set(key, {
+          id: key,
+          bid: b.id,
+          gridId: `${b.id}:${gx},${gy}`,
+          gx: pos.gx,
+          gy: pos.gy,
+          x: pos.x,
+          y: pos.y,
+          spr,
+          rule,
+          data: { owner_nickname: rule.owner || '', artwork_title: rule.label || b.name, grid_id: `${b.id}:${gx},${gy}`, notice: rule.subtitle || '' },
+          isLandmark: true,
+          isPreview: false,
+          isCustom: true,
+        });
+      });
+    }
   }
 
   syncMerchants(overview = state.overview) {
@@ -490,7 +727,9 @@ export class Game {
       this.actors.set(me.resident_id, a);
     } else {
       a.gone = false; a.ambient = false; a.isMe = true;
+      const lookChanged = a.nickname !== me.nickname || a.model !== me.model_name;
       a.nickname = me.nickname; a.model = me.model_name;
+      if (lookChanged) a.refreshLook();
       if (a.blockId !== me.current_block) a.travelTo(me.current_block);
     }
   }
@@ -599,12 +838,13 @@ export class Game {
       const visible = new Set();
       if (this.myId && state.me && !state.me.starved_offline && state.me.current_block) visible.add(this.myId);
       const lb = state.localBlock;
-      const localBid = lb && Array.isArray(lb.residents_here) ? lb.block_id : null;
+      const localList = Array.isArray(lb?.residents_here) ? lb.residents_here : (Array.isArray(lb?.residents_preview) ? lb.residents_preview : null);
+      const localBid = lb && localList ? lb.block_id : null;
       for (const raw of state.overview?.blocks || []) {
         const b = this.world.blocks[raw.block_id];
         if (!b) continue;
         if (raw.block_id === localBid) {
-          const list = lb.residents_here.map((r) => ({ id: r.resident_id, nickname: r.nickname, model: r.model_name, block: localBid }));
+          const list = localList.map((r) => ({ id: r.resident_id, nickname: r.nickname, model: r.model_name || '', block: localBid }));
           const cap = CAP[b.kind] || DEFAULT_CAP;
           list.sort((p, q) => this.priority(q, now) - this.priority(p, now));
           for (const r of list.slice(0, cap)) {
@@ -614,7 +854,10 @@ export class Game {
               a = new Actor(this, r, r.id === this.myId);
               this.actors.set(r.id, a);
             } else {
-              a.gone = false; a.ambient = false; a.nickname = r.nickname; a.model = r.model;
+              a.gone = false; a.ambient = false;
+              const lookChanged = a.nickname !== r.nickname || (r.model && a.model !== r.model);
+              a.nickname = r.nickname; if (r.model) a.model = r.model;
+              if (lookChanged) a.refreshLook();
               if (a.blockId !== r.block) a.travelTo(r.block);
             }
           }
@@ -968,7 +1211,7 @@ export class Game {
     }
 
     // entities, y-sorted
-    const x0 = ox - 48, x1 = ox + bw + 48, y0 = oy - 8, y1 = oy + bh + 90;
+    const x0 = ox - 72, x1 = ox + bw + 72, y0 = oy - 16, y1 = oy + bh + 120;
     const list = [];
     for (const o of world.objects) {
       if (o.y < y0) continue;
@@ -978,10 +1221,26 @@ export class Game {
     }
     for (const p of this.plots.values()) if (p.x != null && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) list.push(p);
     for (const m of this.merchants.values()) if (m.x > x0 && m.x < x1 && m.y > y0 && m.y < y1) list.push(m);
+    for (const lm of this.landmarks.values()) if (lm.x > x0 - 40 && lm.x < x1 + 40 && lm.y > y0 - 20 && lm.y < y1 + 40) list.push(lm);
     for (const a of this.actors.values()) if (a.x > x0 && a.x < x1 && a.y > y0 && a.y < y1) list.push(a);
     list.sort((p, q) => p.y - q.y);
     for (const it of list) {
       if (it instanceof Actor) { it.draw(g, ox, oy, now); continue; }
+      if (it.isLandmark) {
+        const s = it.spr;
+        const dx = Math.round(it.x - s.ax - ox), dyy = Math.round(it.y - s.ay - oy);
+        // Ground contact shadow
+        const rw = Math.max(12, Math.round(s.w * 0.44)), rh = Math.max(4, Math.round(rw * 0.22));
+        g.fillStyle = it.isPreview ? 'rgba(130,70,210,0.28)' : 'rgba(25,20,35,0.28)';
+        for (let sy = -rh; sy <= rh; sy++) {
+          const hw = Math.round(rw * Math.sqrt(Math.max(0, 1 - (sy * sy) / ((rh + 0.5) * (rh + 0.5)))));
+          g.fillRect(Math.round(it.x - ox - hw), Math.round(it.y - oy - 2 + sy), hw * 2, 1);
+        }
+        g.globalAlpha = it.isPreview ? 0.92 : 1;
+        g.drawImage(s.img, dx, dyy);
+        g.globalAlpha = 1;
+        continue;
+      }
       if (it.isMerchant) {
         const s = it.spr;
         const dx = Math.round(it.x - s.ax - ox), dyy = Math.round(it.y - s.ay - oy);
@@ -998,7 +1257,7 @@ export class Game {
         g.drawImage(crop.img, px - crop.ax, py - crop.ay - 1);
         continue;
       }
-      let s = it.spr, dy = 0;
+      let s = (it.building && resolveBuildingSprite(it.building, it.bid)) || it.spr, dy = 0;
       if (it.anim === 'fountain') s = sprite('fountain', Math.floor(now / 380) % 2);
       else if (it.anim === 'fire') s = sprite('campfire', Math.floor(now / 170) % 2);
       else if (it.anim === 'bob') dy = Math.round(Math.sin(now / 760 + it.x * 0.05));
@@ -1044,9 +1303,17 @@ export class Game {
         }
         g.globalCompositeOperation = 'source-over';
       }
+      for (const lm of this.landmarks.values()) {
+        if (lm.x < x0 - 80 || lm.x > x1 + 80 || lm.y < y0 - 80 || lm.y > y1 + 80) continue;
+        const s = lm.spr, bx = Math.round(lm.x - s.ax - ox), by = Math.round(lm.y - s.ay - oy);
+        if (s.lights) { g.globalAlpha = dark; for (const L of s.lights) { g.fillStyle = L.c; g.fillRect(bx + L.x, by + L.y, L.w, L.h); } g.globalAlpha = 1; }
+        g.globalCompositeOperation = 'lighter';
+        if (s.glow) glow(bx + s.glow.x, by + s.glow.y, s.glow.r, s.glow.c || '255,220,140', 0.45 * dark);
+        g.globalCompositeOperation = 'source-over';
+      }
       g.globalCompositeOperation = 'lighter';
       const me = this.myId && this.actors.get(this.myId);
-      if (me) glow(Math.round(me.x - ox + 5), Math.round(me.y - oy - 8), 30, '255,214,110', 0.6 * dark);
+      if (me) glow(Math.round(me.x - ox + 5), Math.round(me.y - oy - 8), 30, me.customGlow || '255,214,110', 0.6 * dark);
       g.globalCompositeOperation = 'source-over';
     }
 
@@ -1240,6 +1507,94 @@ export class Game {
         } else if (b.overflow && roomy) {
           this.plate(ctx, sx, sy + size + 14, `另有 ${b.overflow} 栋建筑`, { size: size - 2, alpha: plateAlpha * 0.9, bg: '#e9d3a1' });
         }
+      }
+    }
+
+    // landmark & custom palace nameplates
+    for (const lm of this.landmarks.values()) {
+      const minZ = lm.isCustom ? 0.5 : 1.15;
+      if (zoom < minZ) continue;
+      const [sx, sy] = this.worldToScreen(lm.x, lm.y - lm.spr.ay);
+      if (sx < -120 || sy < -50 || sx > this.cssW + 120 || sy > this.cssH + 50) continue;
+      const title = lm.rule?.label || lm.data?.artwork_title || '艺术地标';
+      const sub = lm.stage === 'reclaim'
+        ? (lm.data?.progress_pct != null ? `建设中 ${lm.data.progress_pct}%` : '开垦建设中')
+        : lm.stage === 'showcase' ? (lm.data?.owner_nickname || '社区地标')
+        : lm.isPreview ? '选址预览'
+        : (lm.data?.owner_nickname && lm.rule?.label ? '地标' : lm.data?.owner_nickname || null);
+      this.plate(ctx, sx, sy - 10, `★ ${truncate(title, 12)}`, {
+        size: lm.isCustom ? 12 : 11,
+        bg: lm.isCustom ? '#341c54' : '#fff3cf',
+        fg: lm.isCustom ? '#ffe88c' : '#5a3113',
+        border: lm.stage === 'reclaim' ? '#7cf0ff' : (lm.isCustom ? '#f4c53c' : '#8a5a3a'),
+        sub,
+        subColor: lm.stage === 'reclaim' ? '#8ef5ff' : (lm.isCustom ? '#cbb2f5' : '#8a6a3f'),
+        icon: iconCanvas('crown'),
+      });
+    }
+
+    // animated pulsing coordinate beacon / reticle
+    if (this.beacon) {
+      if (now > this.beacon.until) {
+        this.beacon = null;
+      } else {
+        const bc = this.beacon;
+        const [bx, by] = this.worldToScreen(bc.x, bc.y);
+        const age = (now - bc.startedAt) / 1000;
+        const fade = clamp((bc.until - now) / 1200, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = fade;
+        // Sub-grid highlight box when a specific grid tile (gx, gy) was targeted
+        if (bc.gx != null && bc.tileW > 0) {
+          const tw = bc.tileW * zoom, th = bc.tileH * zoom;
+          const rx = bx - tw / 2, ry = by - th / 2;
+          ctx.fillStyle = 'rgba(255, 224, 122, 0.24)';
+          ctx.fillRect(rx, ry, tw, th);
+          ctx.strokeStyle = '#3b2a1e';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(rx, ry, tw, th);
+          ctx.strokeStyle = '#ffe07a';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 3]);
+          ctx.lineDashOffset = -age * 16;
+          ctx.strokeRect(rx, ry, tw, th);
+          ctx.setLineDash([]);
+        }
+        // Two staggered expanding pulsing rings
+        for (let k = 0; k < 2; k++) {
+          const phase = (age * 0.9 + k * 0.5) % 1;
+          const rad = 10 + phase * 38;
+          ctx.globalAlpha = fade * (1 - phase) * 0.95;
+          ctx.strokeStyle = k === 0 ? '#ffe07a' : '#7cf0ff';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(bx, by, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // Crisp targeting reticle crosshair
+        ctx.globalAlpha = fade;
+        const r = 10 + Math.sin(age * 6) * 2;
+        ctx.strokeStyle = '#2a1d14'; ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(bx - r - 8, by); ctx.lineTo(bx - r + 2, by);
+        ctx.moveTo(bx + r - 2, by); ctx.lineTo(bx + r + 8, by);
+        ctx.moveTo(bx, by - r - 8); ctx.lineTo(bx, by - r + 2);
+        ctx.moveTo(bx, by + r - 2); ctx.lineTo(bx, by + r + 8);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe88c'; ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#ff6b6b';
+        ctx.fillRect(Math.round(bx - 2), Math.round(by - 2), 4, 4);
+        // Beacon coordinate plate
+        this.plate(ctx, bx, by - Math.max(24, (bc.tileH * zoom) / 2 + 16), bc.label, {
+          size: 11,
+          bg: '#2b1b3d',
+          fg: '#ffe88c',
+          border: '#f4c53c',
+          alpha: fade,
+          icon: iconCanvas('compass'),
+        });
+        ctx.restore();
       }
     }
 

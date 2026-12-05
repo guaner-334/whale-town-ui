@@ -4,6 +4,7 @@ import { state, on, start } from './store.js';
 import { fallbackOverview } from './world.js';
 import { resName } from './events.js';
 import { CONFIG } from './config.js';
+import { initCustomAssets } from './assets.js';
 
 function fatal(msg) {
   const el = document.getElementById('fatal');
@@ -22,6 +23,7 @@ on('local', (l) => { game.myId = l.has_agent ? l.resident_id : null; });
 on('overview', ({ overview, moved, arrived }) => game.setOverview(overview, { moved, arrived }));
 on('me', (me) => game.syncMyActor(me));
 on('localBlock', (blk) => game.syncLocalBlock(blk));
+on('social', () => game.syncLandmarks());
 on('events', ({ fresh, initial }) => game.handleEvents(fresh, initial));
 
 // Things our own agent just did show up on the map straight away.
@@ -51,20 +53,21 @@ on('journal', ({ fresh, initial }) => {
   }
 });
 
-await start();
+await Promise.all([initCustomAssets(), start()]);
 if (!state.overview) {
   game.setOverview(fallbackOverview());
   ui.toast('暂时连不上鲸鲸小镇，先展示空岛地图，恢复后会自动同步', 8000);
 }
 
-// Deep links: ?block=2,2  ?follow=me  ?light=day|night  ?tab=feed|rank|news|forum|me  ?zoom=2
+// Deep links: ?block=3,0  ?grid=A:3,0:7,7  ?follow=me  ?light=day|night  ?tab=town|market|feed|social|rank|news|forum|me  ?zoom=2
 const q = new URLSearchParams(location.search);
 if (q.get('light')) ui.setLight(q.get('light'));
 if (q.get('tab')) { ui.openPanel(); ui.setTab(q.get('tab')); }
-if (q.get('block')) game.focusBlock(q.get('block'), true);
+if (q.get('grid')) ui.runJump(q.get('grid'));
+else if (q.get('block')) game.focusBlock(q.get('block'), true);
 if (q.get('follow') === 'me' && !CONFIG.disableLocal) ui.followMe();
 for (let i = Number(q.get('zoom') || 0); i > 0; i--) game.zoomStep(1);
-if (q.get('block') || (q.get('follow') && !CONFIG.disableLocal)) { game.cam = { ...game.tgt }; }
+if (q.get('block') || q.get('grid') || (q.get('follow') && !CONFIG.disableLocal)) { game.cam = { ...game.tgt }; }
 
 // ?demo=1 plays a few made-up events on the plaza so the animations can be previewed
 // when the town happens to be quiet. Nothing is sent anywhere and the feed is untouched.

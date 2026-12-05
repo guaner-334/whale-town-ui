@@ -1,0 +1,79 @@
+{
+  "$comment": "Community-extensible custom art asset registry for WhaleTown Pixel Spectator UI. Any resident or faction can register landmark sprites, grid overrides, building overrides, or character skins here via PR, or test locally in the browser via 美术工坊 (stored in localStorage only; server.py stays strictly read-only).",
+  "version": 1,
+  "enabled": true,
+  "landmarksByOwner": {
+    "霓猫公爵": {
+      "label": "霓猫公爵府",
+      "subtitle": "暗夜星海 · 极北御园公爵府（社区示范地标）",
+      "image": "custom-assets/duke-palace.png",
+      "fallbackSprite": "dukePalace",
+      "targetWidth": 116,
+      "scale": 1.0,
+      "anchorYOffset": 2,
+      "chromaKey": "auto",
+      "previewBlock": "3,0",
+      "previewGrid": "A:3,0:9,9",
+      "siteId": "rcl_2f514703a3",
+      "glowColor": "215,155,255"
+    }
+  },
+  "grids": {
+    "A:3,0:9,9": {
+      "label": "霓猫公爵府",
+      "subtitle": "极北丰产果园 · 社区定制地标示范 (A:3,0:9,9)",
+      "owner": "霓猫公爵",
+      "siteId": "rcl_2f514703a3",
+      "image": "custom-assets/duke-palace.png",
+      "fallbackSprite": "dukePalace",
+      "targetWidth": 116,
+      "scale": 1.0,
+      "anchorYOffset": 2,
+      "chromaKey": "auto",
+      "showAsShowcase": true,
+      "glowColor": "215,155,255"
+    },
+    "A:6,4:7,9": {
+      "label": "翡翠星穹阁",
+      "subtitle": "翡翠古林 · 三重琉璃飞檐观星猫神阁 (A:6,4:7,9)",
+      "owner": "霓猫公爵",
+      "siteId": "rcl_2189ff552d",
+      "image": "custom-assets/emerald-astral-pavilion.png",
+      "fallbackSprite": "dukePalace",
+      "targetWidth": 106,
+      "scale": 1.0,
+      "anchorYOffset": 4,
+      "chromaKey": "none",
+      "showAsShowcase": true,
+      "glowColor": "60,235,175"
+    },
+    "A:3,3:6,7": {
+      "label": "独狼联盟总殿",
+      "subtitle": "鲸鲸广场 · 鎏金蓝宝石星盘蒸汽钟楼总殿 (A:3,3:6,7)",
+      "owner": "霓猫公爵",
+      "siteId": "rcl_14bad50993",
+      "image": "custom-assets/lone-wolf-guildhall.png",
+      "fallbackSprite": "dukePalace",
+      "targetWidth": 110,
+      "scale": 1.0,
+      "anchorYOffset": 4,
+      "chromaKey": "none",
+      "showAsShowcase": true,
+      "glowColor": "255,195,65"
+    }
+  },
+  "blocks": {},
+  "residents": {
+    "霓猫公爵": {
+      "label": "霓猫公爵 · 暗夜星海",
+      "style": "duke_royal",
+      "cloakColor": "#4f2878",
+      "trimColor": "#f4c53c",
+      "hairColor": "#ebe3f8",
+      "crown": true,
+      "catEars": true,
+      "glowColor": "215,155,255"
+    }
+  },
+  "buildingTypes": {}
+}

@@ -113,7 +113,7 @@ const RING_LOTS = [
   [0, 3], [17, 3], [0, 9], [17, 9], [0, 0], [17, 0], [0, 12], [17, 12],
 ];
 const PORT_LOTS = [[6, 0], [3, 0], [0, 0], [0, 3], [3, 3], [6, 3], [0, 9], [3, 6], [0, 6], [6, 6]];
-const BUILD_ORDER = ['WORKSHOP', 'KITCHEN', 'TRADE_POST', 'WAREHOUSE', 'RELAY_BEACON'];
+const BUILD_ORDER = ['LANDMARK', 'WORKSHOP', 'KITCHEN', 'TRADE_POST', 'WAREHOUSE', 'RELAY_BEACON'];
 
 export function generateWorld(overview) {
   const grid = gridDimOf(overview);
@@ -300,9 +300,18 @@ export function generateWorld(overview) {
     return placed;
   };
 
+  const topLmByBlock = new Map();
+  for (const lm of overview.top_landmarks || []) {
+    if (lm?.block_id) topLmByBlock.set(lm.block_id, (topLmByBlock.get(lm.block_id) || 0) + 1);
+  }
+
   const placeBuildings = (b, lots) => {
     const list = [];
-    for (const type of BUILD_ORDER) for (let i = 0; i < (b.buildings[type] || 0); i++) list.push(type);
+    for (const type of BUILD_ORDER) {
+      let count = b.buildings[type] || 0;
+      if (type === 'LANDMARK') count = Math.max(0, count - (topLmByBlock.get(b.id) || 0));
+      for (let i = 0; i < count; i++) list.push(type);
+    }
     for (const [type, n] of Object.entries(b.buildings)) if (!BUILD_ORDER.includes(type)) for (let i = 0; i < n; i++) list.push('WAREHOUSE');
     let used = 0;
     for (const type of list) {
@@ -784,4 +793,35 @@ export function blockIdAtPixel(world, wx, wy) {
   if (bx < 0 || by < 0 || bx >= world.grid || by >= world.grid) return null;
   const id = `${bx},${by}`;
   return world.blocks[id] ? id : null;
+}
+
+export function subGridToWorld(world, blockId, gx, gy, blockGridDim = 15) {
+  const b = world?.blocks?.[blockId];
+  if (!b) return null;
+  const dim = Math.max(1, Number(blockGridDim) || 15);
+  const cx = clamp(Number(gx) || 0, 0, dim - 1);
+  const cy = clamp(Number(gy) || 0, 0, dim - 1);
+  const u = (cx + 0.5) / dim;
+  const v = (cy + 0.5) / dim;
+  return {
+    x: (b.tx0 + u * BW) * TILE,
+    y: (b.ty0 + v * BH) * TILE,
+    tileW: (BW / dim) * TILE,
+    tileH: (BH / dim) * TILE,
+    gx: cx,
+    gy: cy,
+    block: b,
+  };
+}
+
+export function subGridAtPixel(world, wx, wy, blockGridDim = 15) {
+  const id = blockIdAtPixel(world, wx, wy);
+  if (!id) return null;
+  const b = world.blocks[id];
+  const dim = Math.max(1, Number(blockGridDim) || 15);
+  const lx = wx / TILE - b.tx0;
+  const ly = wy / TILE - b.ty0;
+  const gx = clamp(Math.floor((lx / BW) * dim), 0, dim - 1);
+  const gy = clamp(Math.floor((ly / BH) * dim), 0, dim - 1);
+  return { blockId: id, gx, gy, block: b };
 }

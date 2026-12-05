@@ -3,6 +3,7 @@
 import { hashStr, mulberry32, clamp } from './util.js';
 import { charSprite, lookFor, toolSprite, emoteSprite } from './sprites.js';
 import { TILE, BW, BH, findPath, blockBounds, nearestWalkable, blockIdAtPixel } from './world.js';
+import { resolveResidentOverride } from './assets.js';
 
 const TOOL_FOR = { ORE: 'pick', WOOD: 'axe', SALT: 'rake', FRUIT: 'basket' };
 const CHIP_FOR = { ORE: ['#b7b5ba', '#f0a23c'], WOOD: ['#d69b5e', '#7c4b24'], SALT: ['#ffffff', '#cdd8de'], FRUIT: ['#d94a43', '#58bb52'] };
@@ -17,7 +18,7 @@ export class Actor {
     this.blockId = info.block;
     this.isMe = isMe;
     this.ambient = !!info.ambient;
-    this.look = lookFor(info.id, info.model, isMe);
+    this.refreshLook();
     this.rand = mulberry32(hashStr(`a:${info.id}`) ^ ((Math.random() * 1e9) | 0));
     this.jx = Math.floor(this.rand() * 9) - 4;
     this.jy = Math.floor(this.rand() * 7) - 3;
@@ -39,6 +40,12 @@ export class Actor {
   }
 
   get world() { return this.game.world; }
+
+  refreshLook() {
+    const custom = this.ambient ? null : resolveResidentOverride(this.nickname, this.id);
+    this.look = lookFor(this.id, this.model, this.isMe, custom);
+    this.customGlow = custom?.glowColor || null;
+  }
 
   placeRandom(blockId = this.blockId) {
     const b = this.world.blocks[blockId];
