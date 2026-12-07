@@ -14,7 +14,8 @@ export const CONFIG = {
   fetchCache: 'no-store', // 'default' in Toy mode to honor CDN Cache-Control
   defaultFog: true, // anti-cheat fog default toggle
   wweEnabled: false, // opt-in embedded WhaleTown WWE spectator tab & duel theater
-  wweApiBase: '', // set WWE backend origin (or pass ?wwe_api=<origin>)
+  wweAllowBetting: false, // opt-in odds/betting controls (hidden by default)
+  wweApiBase: '', // set WWE backend origin in config.js to enable
   wweDuelBase: '', // optional; defaults to `${wweApiBase}/duel`
   pollMs: {
     overviewLive: 8000,

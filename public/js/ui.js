@@ -7,7 +7,7 @@ import { CONFIG, isTabVisible, sanitizeText } from './config.js';
 import { iconURL, portraitURL, lookFor, modelFamily, makeCanvas, MODEL_FAMILIES } from './sprites.js';
 import { eventMeta, eventText, resName } from './events.js';
 import { KIND_LABEL, roadTier, tollTier, kindOf, gridDimOf, ACTIVITY_SCORE } from './world.js';
-import { WWE_CONFIG, renderWweRank, handleWweAction, initWweBridge, openWweTheater } from './wwe.js';
+import { WWE_CONFIG, renderWweRankPanel, handleWweAction, initWweBridge, openWweTheater } from './wwe.js';
 
 const $ = (sel) => document.querySelector(sel);
 const TABS = [
@@ -250,7 +250,7 @@ function renderFeed() {
 function renderRank() {
   const lb = state.leaderboards;
   let html = `<div class="subtabs">${RANKS.map((r) => `<button class="subtab ${ui.rank === r.id ? 'on' : ''}" data-rank="${r.id}">${r.label}</button>`).join('')}</div>`;
-  if (ui.rank === 'wwe_arena') return html + renderWweRank();
+  if (ui.rank === 'wwe_arena') return html + renderWweRankPanel(actorLink);
   if (!lb) return html + '<p class="hint">榜单加载中…</p>';
   if (lb.spectator_meta?.warming_up) return html + `<p class="hint">反作弊延迟榜单预热中（约 ${fmtNum(lb.spectator_meta.ready_in_sec || 300)} 秒）…</p>`;
   const rows = lb[ui.rank] || [];
@@ -487,7 +487,7 @@ export function initUI(game) {
 
   tabs.addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) setTab(t.dataset.tab); });
   body.addEventListener('click', (e) => {
-    const wweEl = e.target.closest('[data-wwe-sub],[data-wwe-bracket],[data-wwe-text-replay],[data-wwe-open],[data-wwe-refresh],[data-wwe-test-alert],[data-wwe-upload-avatar],[data-wwe-quick-reg],[data-wwe-quick-bet],[data-wwe-mm-join],[data-wwe-mm-leave],[data-wwe-phantom]');
+    const wweEl = e.target.closest('[data-wwe-sub],[data-wwe-bracket],[data-wwe-text-replay],[data-wwe-open],[data-wwe-refresh],[data-wwe-test-alert],[data-wwe-upload-avatar],[data-wwe-quick-reg],[data-wwe-quick-bet],[data-wwe-join-mm],[data-wwe-leave-mm],[data-wwe-sim-dummy]');
     if (wweEl) { handleWweAction(wweEl); return; }
     const el = e.target.closest('[data-block],[data-actor],[data-post],[data-forum-tag],[data-forum-closed],[data-rank],[data-issue],[data-follow],[data-unselect]');
     if (!el) return;

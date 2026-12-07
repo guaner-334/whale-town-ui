@@ -8,11 +8,11 @@ import { state } from './store.js';
 import { CONFIG } from './config.js';
 import { portraitURL, lookFor } from './sprites.js';
 
-const _qs = new URLSearchParams(location.search);
-const _apiBase = (window.WWE_API_BASE || _qs.get('wwe_api') || CONFIG.wweApiBase || '').replace(/\/$/, '');
-const _duelBase = (window.WWE_DUEL_BASE || _qs.get('wwe_duel') || CONFIG.wweDuelBase || (_apiBase ? `${_apiBase}/duel` : '')).replace(/\/$/, '');
+const _apiBase = (CONFIG.wweApiBase || '').replace(/\/$/, '');
+const _duelBase = (CONFIG.wweDuelBase || (_apiBase ? `${_apiBase}/duel` : '')).replace(/\/$/, '');
 export const WWE_CONFIG = {
-  enabled: Boolean(_apiBase && (CONFIG.wweEnabled || window.WWE_API_BASE || _qs.get('wwe_api'))),
+  enabled: Boolean(CONFIG.wweEnabled && _apiBase),
+  allowBetting: Boolean(CONFIG.wweAllowBetting),
   apiBase: _apiBase,
   duelBase: _duelBase,
   pollMs: 15000,
@@ -413,6 +413,7 @@ function renderSeasonView(data) {
       </div>
     </div>
 
+    ${WWE_CONFIG.allowBetting ? `
     <h2 class="sec">本季实时盘口 <small>彩池 ${bets.pool_coins}c · 0% 抽水</small></h2>
     <div class="card">
       <div class="wwe-odds-bar num">
@@ -427,7 +428,7 @@ function renderSeasonView(data) {
             <button class="subtab ${myBetSide === 'HOST' ? 'on' : ''}" data-wwe-quick-bet="s2:HOST">押卫冕方</button>
           </span>
         </div>` : `<div class="meta muted" style="font-size:11px;margin-top:5px">S1 已按 0% 抽水全额结算完毕 · 切到「下届 S2」可参与新盘口下注</div>`}
-    </div>
+    </div>` : ''}
 
     <h2 class="sec">${isS2 ? 'S2 错峰赛程对阵图' : 'S1 晋级对阵赛事图'}</h2>
     <div class="wwe-bracket">
