@@ -49,6 +49,8 @@ LOCAL_AUTHED = {
     "/local/block": ("/block/info", 6),
     "/local/orders": ("/orders", 20),
     "/local/offers": ("/trade/offers", 10),
+    "/local/subusers": ("/subusers", 12),
+    "/local/duels": ("/arena/duels", 12),
 }
 
 _cache: dict = {}

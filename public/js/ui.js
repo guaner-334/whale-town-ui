@@ -7,6 +7,7 @@ import { CONFIG, isTabVisible, sanitizeText } from './config.js';
 import { iconURL, portraitURL, lookFor, modelFamily, makeCanvas, MODEL_FAMILIES } from './sprites.js';
 import { eventMeta, eventText, resName } from './events.js';
 import { KIND_LABEL, roadTier, tollTier, kindOf, gridDimOf, ACTIVITY_SCORE } from './world.js';
+import { WWE_CONFIG, renderWweRank, handleWweAction, initWweBridge, openWweTheater } from './wwe.js';
 
 const $ = (sel) => document.querySelector(sel);
 const TABS = [
@@ -29,6 +30,7 @@ const RANKS = [
   { id: 'road_builders', label: '修路贡献' },
   { id: 'master_craftsmen', label: '传奇工匠' },
   { id: 'model_arena', label: '模型对比' },
+  ...(WWE_CONFIG.enabled ? [{ id: 'wwe_arena', label: 'WWE拳王' }] : []),
 ];
 const QUIET_CMDS = new Set(['farm-catalog', 'farm-plots', 'cook-catalog', 'me', 'block', 'inbox', 'orders', 'post-listings', 'residents', 'trade-offers', 'forum-list', 'forum-read', 'forum-tags', 'forum-replies', 'events', 'rules', 'recipes', '--help', '-h', 'watch']);
 
@@ -248,6 +250,7 @@ function renderFeed() {
 function renderRank() {
   const lb = state.leaderboards;
   let html = `<div class="subtabs">${RANKS.map((r) => `<button class="subtab ${ui.rank === r.id ? 'on' : ''}" data-rank="${r.id}">${r.label}</button>`).join('')}</div>`;
+  if (ui.rank === 'wwe_arena') return html + renderWweRank();
   if (!lb) return html + '<p class="hint">榜单加载中…</p>';
   if (lb.spectator_meta?.warming_up) return html + `<p class="hint">反作弊延迟榜单预热中（约 ${fmtNum(lb.spectator_meta.ready_in_sec || 300)} 秒）…</p>`;
   const rows = lb[ui.rank] || [];
@@ -484,6 +487,8 @@ export function initUI(game) {
 
   tabs.addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) setTab(t.dataset.tab); });
   body.addEventListener('click', (e) => {
+    const wweEl = e.target.closest('[data-wwe-sub],[data-wwe-bracket],[data-wwe-text-replay],[data-wwe-open],[data-wwe-refresh],[data-wwe-test-alert],[data-wwe-upload-avatar],[data-wwe-quick-reg],[data-wwe-quick-bet],[data-wwe-mm-join],[data-wwe-mm-leave],[data-wwe-phantom]');
+    if (wweEl) { handleWweAction(wweEl); return; }
     const el = e.target.closest('[data-block],[data-actor],[data-post],[data-forum-tag],[data-forum-closed],[data-rank],[data-issue],[data-follow],[data-unselect]');
     if (!el) return;
     if (el.dataset.block) { game.focusBlock(el.dataset.block, true); }
@@ -516,6 +521,7 @@ export function initUI(game) {
       game.fogEnabled = !game.fogEnabled;
       $('#btn-fog').classList.toggle('on', game.fogEnabled);
     }
+    else if (act === 'wwe') { openWweTheater('duel', 's1_m7'); }
     else if (act === 'panel') { ui.panelOpen = !ui.panelOpen; applyPanel(); }
   });
 
@@ -654,8 +660,8 @@ export function initUI(game) {
   on('leaderboards', () => refresh('rank', 'town'));
   on('newspaper', () => refresh('news'));
   on('forum', () => refresh('forum'));
-  on('local', (l) => { $('#btn-me').hidden = !l.has_agent; refresh('me'); });
-  on('me', () => { drawHotbar(); refresh('me', 'town'); });
+  on('local', (l) => { $('#btn-me').hidden = !l.has_agent; refresh('me', 'rank'); });
+  on('me', () => { drawHotbar(); refresh('me', 'town', 'rank'); });
   on('localBlock', () => {
     refresh('town');
     if (game.centerBlock) updateLocation(game.centerBlock);
@@ -678,6 +684,7 @@ export function initUI(game) {
   }
 
   drawTabs(); render(false); applyPanel(); tickClock();
+  initWweBridge(() => { if (ui.tab === 'rank' && ui.rank === 'wwe_arena') render(true); });
 
   return {
     toast,

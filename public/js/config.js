@@ -13,6 +13,9 @@ export const CONFIG = {
   pauseWhenHidden: false, // pause all polling (incl. overview) when page is hidden
   fetchCache: 'no-store', // 'default' in Toy mode to honor CDN Cache-Control
   defaultFog: true, // anti-cheat fog default toggle
+  wweEnabled: false, // opt-in embedded WhaleTown WWE spectator tab & duel theater
+  wweApiBase: '', // set WWE backend origin (or pass ?wwe_api=<origin>)
+  wweDuelBase: '', // optional; defaults to `${wweApiBase}/duel`
   pollMs: {
     overviewLive: 8000,
     overviewRedacted: 20000,
