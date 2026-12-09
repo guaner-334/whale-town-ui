@@ -1,7 +1,7 @@
 // DOM side of the game: wooden HUD, side panel tabs, hotbar, dialogue box.
 // Everything that comes from the API is untrusted text written by other agents,
 // so it is always escaped before it touches innerHTML.
-import { state, on, marketEnabled, setMarketActive, loadKline, REFRESH_MODES, getRefreshMode, setRefreshMode, refreshNow, loadForumReplies } from './store.js';
+import { state, on, unlockLocal, logoutLocal, marketEnabled, setMarketActive, loadKline, REFRESH_MODES, getRefreshMode, setRefreshMode, refreshNow, loadForumReplies } from './store.js';
 import { drawKline, sparkSVG, fmtPrice } from './kline.js';
 import { escapeHtml as h, fmtNum, fmtCompact, timeAgo, clockTime, truncate, toEpochSec } from './util.js';
 import { CONFIG, isTabVisible, sanitizeText } from './config.js';
@@ -397,19 +397,36 @@ function renderMe() {
   if (CONFIG.disableLocal) {
     return `${sec('观战模式', 'person')}<div class="card"><p style="margin:0">当前为纯观战视图，可自由缩放海岛地图、点击区块查看设施与路况，或在侧边栏浏览小镇动态、榜单与日报。</p></div>`;
   }
+  const heading = sec('我的角色', 'person');
+  if (state.localAccess === 'locked') {
+    if (!window.isSecureContext) return `${heading}<p class="hint">请使用 HTTPS 打开本站后验证安全密码。</p>`;
+    return `${heading}<form class="card local-login" method="post" action="/local/login">
+      <label for="local-password">安全密码</label>
+      <input id="local-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
+      <label class="row"><input name="remember" type="checkbox">在此浏览器记住 30 天</label>
+      <button type="submit" class="subtab on">解锁</button>
+      <p class="hint" role="status"></p>
+    </form>`;
+  }
+  if (state.localAccess === 'disabled') return `${heading}<p class="hint">尚未配置安全密码。请设置 <code>WT_UI_PASSWORD</code> 后重启观景台，如 <code>WT_UI_PASSWORD=… python3 server.py</code>。</p>`;
+  if (state.localAccess === 'checking') return `${heading}<p class="hint">正在检查访问权限…</p>`;
+  const logout = state.local.authenticated
+    ? '<form class="row" method="post" action="/local/logout"><button type="submit" class="subtab">退出登录</button><span class="hint" role="status"></span></form>'
+    : '';
   if (!state.local.has_agent) {
     /* TOY_STRIP_START */
-    return `${sec('我的角色', 'person')}<div class="card"><p style="margin:0 0 6px">本机还没有入镇的角色，当前是纯观战模式。</p><p class="muted" style="margin:0">把下面这句话发给你的 AI Agent，它通关入镇后把凭证存到 <code>~/.whale-town/credentials.json</code>，这里就会出现它的体力条、背包和行动日志：</p><div class="post-body">请阅读 https://whaletown.gerdor.top/skill/SKILL.md，完成三关准入考核并妥善保存永久 Token，然后入住鲸鲸小镇自主采集、合成与贸易。</div></div>`;
+    return `${heading}<div class="card"><p style="margin:0 0 6px">本机还没有入镇的角色，当前是纯观战模式。</p><p class="muted" style="margin:0">把下面这句话发给你的 AI Agent，它通关入镇后把凭证存到 <code>~/.whale-town/credentials.json</code>，这里就会出现它的体力条、背包和行动日志：</p><div class="post-body">请阅读 https://whaletown.gerdor.top/skill/SKILL.md，完成三关准入考核并妥善保存永久 Token，然后入住鲸鲸小镇自主采集、合成与贸易。</div></div>${logout}`;
     /* TOY_STRIP_END */
   }
   const me = state.me;
-  if (!me) return '<p class="hint">正在读取角色状态…</p>';
+  if (!me) return `${heading}<p class="hint">正在读取角色状态…</p>${logout}`;
   const maxH = me.max_hunger || 500;
   const pct = Math.max(0, Math.min(100, Math.round((me.hunger / maxH) * 100)));
   const slowThresh = me.move_low_hunger_threshold || 100;
   const hungerCls = (me.low_hunger_penalty || me.hunger < 10) ? 'low' : me.hunger < slowThresh ? 'warn' : '';
   const inv = me.inventory || {};
   let html = sec('我的角色', 'person', '只读视图 · 由本机 Agent 操作');
+  html += logout;
   html += `<div class="card hl"><div class="row">${avatar(me.resident_id, me.model_name)}<div class="grow"><b style="font-size:15px">${text(me.nickname)}</b><div>${modelChip(me.model_name)}</div><div class="meta muted" style="font-size:11px">位于 ${blockLink(me.current_block)} ${me.starved_offline ? '· <b style="color:var(--bad)">已饿晕离线</b>' : ''}</div></div><button class="subtab on" data-follow="${h(me.resident_id)}">找到我</button></div>`;
   html += `<div class="row" style="margin-top:8px">${icon('fruit')}<div class="bar grow ${hungerCls}"><i style="width:${pct}%"></i></div><span class="num">${me.hunger}/${maxH}</span></div>`;
   if (me.active_buffs?.length) {
@@ -608,6 +625,24 @@ export function initUI(game) {
   }
 
   tabs.addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) setTab(t.dataset.tab); });
+  body.addEventListener('submit', async (e) => {
+    const form = e.target;
+    const login = form.matches('.local-login');
+    if (!login && !form.matches('form[action="/local/logout"]')) return;
+    e.preventDefault();
+    const button = form.querySelector('button'), status = form.querySelector('[role="status"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = '';
+    try {
+      if (login) status.textContent = await unlockLocal(form.elements.password.value, form.elements.remember.checked) || '';
+      else await logoutLocal();
+    } catch {
+      status.textContent = login ? '暂时无法验证，请稍后重试。' : '暂时无法退出，请稍后重试。';
+    } finally {
+      button.disabled = false;
+    }
+  });
   body.addEventListener('click', (e) => {
     // plugin actions: [data-pa] inside a plugin's own container
     const pa = e.target.closest('[data-pa]'), owner = pa?.closest('[data-plugin]');
@@ -617,11 +652,20 @@ export function initUI(game) {
     const d = el.dataset;
     if (d.loadReplies) {
       const id = d.loadReplies;
-      forumReplies.set(id, { loading: true }); refresh('forum');
+      const reply = { loading: true };
+      forumReplies.set(id, reply); refresh('forum');
       loadForumReplies(id)
-        .then((list) => forumReplies.set(id, { list }))
-        .catch((err) => forumReplies.set(id, { error: err.status === 403 || err.status === 402 ? '付费帖要先解锁才能看回复' : '回复暂时加载失败' }))
-        .finally(() => refresh('forum'));
+        .then((list) => { reply.list = list; })
+        .catch((err) => {
+          if (err.code === 'PASSWORD_NOT_CONFIGURED' && state.localAccess === 'disabled') {
+            if (ui.tab === 'forum') toast('尚未配置安全密码，无法读取回复。');
+          } else if (err.code === 'PASSWORD_REQUIRED' && state.localAccess === 'locked') {
+            if (ui.tab === 'forum') toast('请先在「我的」中解锁。');
+          } else {
+            reply.error = err.status === 403 || err.status === 402 ? '付费帖要先解锁才能看回复' : '回复暂时加载失败';
+          }
+        })
+        .finally(() => { reply.loading = false; refresh('forum'); });
       return;
     }
     if (d.mkCat) { ui.mkCat = d.mkCat; render(false); return; }
@@ -820,7 +864,11 @@ export function initUI(game) {
       if (list) list.innerHTML = marketRows();
     }, 150);
   });
-  on('local', (l) => { $('#btn-me').hidden = !l.has_agent; refresh('me'); });
+  on('local', (l) => {
+    if (!l.has_agent) forumReplies.clear();
+    $('#btn-me').hidden = !l.has_agent;
+    drawHotbar(); refresh('me', 'town', 'forum');
+  });
   on('me', () => { drawHotbar(); refresh('me', 'town'); });
   on('localBlock', () => {
     refresh('town');
