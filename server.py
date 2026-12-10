@@ -58,6 +58,7 @@ LOCAL_AUTHED = {
     "/local/orders": ("/orders", 20),
     "/local/offers": ("/trade/offers", 10),
     "/local/subusers": ("/subusers", 12),  # used by the WWE plugin (public/plugins/wwe)
+    "/local/expedition-status": ("/expedition/status", 5),  # used by the expedition plugin (public/plugins/expedition)
 }
 # /local/forum-replies?id=fp_xxx -> GET /forum/posts/{id}/replies (same read-only call as
 # `wt.py forum-replies`; unlocking a paid post is a separate POST we never make).

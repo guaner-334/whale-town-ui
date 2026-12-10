@@ -1,0 +1,238 @@
+/* Expedition Live Theater plugin styles. Mounted inside core `.plugin-overlay .po-content`. */
+.exp-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  background: var(--paper, #f6e7c1);
+  color: var(--text, #3b2a1e);
+}
+.exp-shell .exp-btn {
+  border: 0;
+  padding: 2px 8px;
+  background: #b97a41;
+  color: #fff6e2;
+  font: 800 11.5px/18px var(--font);
+  box-shadow: 0 0 0 1px #1b120b, inset 0 1px 0 rgba(255, 240, 200, .4);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.exp-shell .exp-btn:hover:not(:disabled) { filter: brightness(1.1); }
+.exp-shell .exp-btn:active:not(:disabled) { background: #f4c53c; color: #3b2a1e; }
+.exp-shell .exp-btn:disabled { opacity: .48; cursor: default; }
+.exp-shell .exp-btn.accent { background: #4d7bb5; }
+.exp-shell .exp-btn.boss { background: #b8293d; color: #fff6dc; }
+.exp-shell .exp-btn.is-paused { background: #2d7a46; color: #fff6dc; }
+
+.exp-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.exp-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.exp-live-pill {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 900;
+  background: #1e3a66;
+  color: #e0f2fe;
+  box-shadow: 0 0 0 2px var(--ink, #1b120b);
+  white-space: nowrap;
+}
+.exp-live-pill.is-live {
+  background: #c8233c;
+  color: #fff6dc;
+  animation: blink 1.2s steps(2) infinite;
+}
+.exp-select {
+  background: #fffaf0;
+  color: var(--text, #3b2a1e);
+  border: 2px solid #9e7330;
+  padding: 2px 6px;
+  font: 700 12px var(--font);
+  max-width: 280px;
+}
+.exp-hud-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.exp-san-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #26170c;
+  color: #fff3da;
+  padding: 2px 8px;
+  box-shadow: 0 0 0 2px #1b120b;
+  font-size: 12px;
+  font-weight: 800;
+}
+.exp-san-track {
+  width: 78px;
+  height: 10px;
+  background: #4a3323;
+  box-shadow: 0 0 0 1px #1b120b;
+  position: relative;
+  overflow: hidden;
+}
+.exp-san-track > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #34d399;
+  transition: width .35s ease-out;
+}
+.exp-loot-tray { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.exp-loot-chip {
+  padding: 1px 7px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: #fff6dc;
+  box-shadow: 0 0 0 2px #b08a55;
+  color: #5a3113;
+}
+.exp-loot-chip.gem { background: #d6f7ff; box-shadow: 0 0 0 2px #2c88ad; color: #0f4c6b; }
+.exp-loot-chip.buff { background: #ffefc2; box-shadow: 0 0 0 2px #c8861e; color: #6e3a0a; }
+
+.exp-stage-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #081124;
+  box-shadow: 0 0 0 3px var(--ink, #1b120b);
+  overflow: hidden;
+}
+.exp-hd-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  cursor: pointer;
+  background: #0a1428;
+  image-rendering: auto;
+}
+.exp-pause-badge {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, .92);
+  color: #ffe066;
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 0 0 2px #ffe066;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.exp-ticker {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  background: rgba(10, 15, 30, .9);
+  color: #fff6dc;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 0 0 2px #b97a41;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.exp-standby {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(8, 20, 44, .55), rgba(4, 8, 20, .88));
+  padding: 16px;
+}
+.exp-standby-card {
+  max-width: 540px;
+  text-align: center;
+  background: rgba(10, 18, 38, .94);
+  color: #e0f2fe;
+  padding: 16px 20px 18px;
+  box-shadow: 0 0 0 2px #58f6ff, 0 0 0 5px #0b1730;
+}
+.exp-standby-title { display: block; font-size: 18px; font-weight: 900; color: #a5f3fc; margin-bottom: 6px; }
+.exp-standby-card p { margin: 0 0 8px; font-size: 13px; line-height: 1.6; font-weight: 700; }
+.exp-standby-card .exp-standby-hint { font-size: 12px; font-weight: 600; color: #94b8d8; }
+.exp-standby-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.exp-shell .exp-standby-btn { padding: 6px 14px; font-size: 13px; line-height: 20px; }
+
+.exp-beat-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  flex-shrink: 0;
+}
+.exp-beat-pill {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--paper-2, #e9d3a1);
+  color: var(--muted, #6f573d);
+  box-shadow: 0 0 0 1.5px #b08a55;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.exp-beat-pill:hover { background: #ffe9a8; color: #3b2a1e; }
+.exp-beat-pill.on { background: #5a3113; color: #ffe88c; box-shadow: 0 0 0 2px var(--ink, #1b120b); }
+
+.exp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.exp-ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.exp-node-badge {
+  padding: 2px 8px;
+  background: #26170c;
+  color: #ffe88c;
+  font-weight: 900;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px #1b120b;
+}
+
+@media (max-width: 860px) {
+  .exp-shell { padding: 4px; gap: 4px; }
+  .exp-hd-canvas { width: 100%; height: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .exp-live-pill.is-live { animation: none; }
+}

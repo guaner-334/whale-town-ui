@@ -11,7 +11,7 @@
 // Usage: node scripts/check_plugins.mjs [plugins-dir]   (default: public/plugins)
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,7 +39,7 @@ for (const id of dirs) {
     .map((m) => m[1] || m[2] || m[3]);
   for (const spec of specs) {
     const target = resolve(dir, spec);
-    if (!spec.startsWith('./') || !target.startsWith(dir + '/')) fail(id, `imports "${spec}"; plugins may only import files inside their own folder and must use api.* for everything else`);
+    if (!spec.startsWith('./') || !target.startsWith(dir + sep)) fail(id, `imports "${spec}"; plugins may only import files inside their own folder and must use api.* for everything else`);
   }
 
   let plugin;

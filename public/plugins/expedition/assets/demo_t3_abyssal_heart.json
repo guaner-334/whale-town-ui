@@ -1,0 +1,344 @@
+{
+  "run_id": "demo_t3_abyssal_heart",
+  "tier": 3,
+  "zone_name": "深渊心腔",
+  "title": "🎬 示例录像 · T3 深渊心腔 · 奇点残血95实录",
+  "is_demo": true,
+  "recorded_at": "2026-12-08 00:00",
+  "outcome": "BOSS_95HP",
+  "summary": "四连潜行绕怪满血进12层 · 捞水结晶×1 · 奇点压至95/1029HP",
+  "total_nodes": 12,
+  "synergy": "菌毯蔓生·Ⅱ (2草)",
+  "squad": [
+    {
+      "subuser_id": "demo_sub_1",
+      "species_code": "G04_TURTLE",
+      "name": "老苔",
+      "full_name": "珊瑚苔藓龟·老苔",
+      "role": "反毒铁卫",
+      "element": "GRASS",
+      "rarity": "RARE",
+      "star": 1,
+      "level": 14,
+      "max_hp": 936,
+      "atk": 109,
+      "def": 146,
+      "spd": 41
+    },
+    {
+      "subuser_id": "demo_sub_2",
+      "species_code": "G01_CAT",
+      "name": "猫猫",
+      "full_name": "不好细说的草属性·猫猫",
+      "role": "高速毒控",
+      "element": "GRASS",
+      "rarity": "STARTER",
+      "star": 1,
+      "level": 13,
+      "max_hp": 677,
+      "atk": 128,
+      "def": 89,
+      "spd": 76
+    },
+    {
+      "subuser_id": "demo_sub_3",
+      "species_code": "C01_BUOY",
+      "name": "滴答",
+      "full_name": "沉船浮标·滴答",
+      "role": "充能拉条",
+      "element": "CYBER",
+      "rarity": "COMMON",
+      "star": 2,
+      "level": 14,
+      "max_hp": 881,
+      "atk": 135,
+      "def": 108,
+      "spd": 66
+    }
+  ],
+  "nodes": [
+    {
+      "num": 1,
+      "node_type": "COMBAT",
+      "action": "bypass",
+      "san_before": 100,
+      "san_after": 90,
+      "label": "险流遭遇",
+      "short": "绕怪",
+      "ticker": "N1 深渊鲸肋峡谷 · 远洋深潜艇开启光学隐身绕过冥渊小队（SAN -10 · 全员满血）",
+      "enemies": [
+        { "species_code": "A04_REAPER", "name": "冥渊", "element": "ABYSS", "level": 14, "star": 1, "max_hp": 620 },
+        { "species_code": "C04_RAY", "name": "零一", "element": "CYBER", "level": 14, "star": 1, "max_hp": 580 },
+        { "species_code": "A03_MAW", "name": "空洞", "element": "ABYSS", "level": 14, "star": 1, "max_hp": 610 }
+      ],
+      "branches": [
+        { "node_type": "COMBAT", "label": "险流遭遇", "chosen": false },
+        { "node_type": "WILD", "label": "野生栖息", "chosen": true }
+      ],
+      "loot": { "crystals": [], "buffs": [] }
+    },
+    {
+      "num": 2,
+      "node_type": "WILD",
+      "action": "skip",
+      "san_before": 90,
+      "san_after": 90,
+      "label": "幽雾海沟",
+      "short": "喃喃",
+      "ticker": "N2 幽雾海沟偶遇稀世「迷雾盲眼鱼·喃喃」(捕率 65%/90%) · 留精制笛继续下潜",
+      "wild": { "species_code": "A02_MURMUR", "name": "迷雾盲眼鱼·喃喃", "element": "ABYSS", "rarity": "RARE", "whale_rate": 65, "golden_rate": 90 },
+      "branches": [{ "node_type": "COMBAT", "label": "险流遭遇", "chosen": true }],
+      "loot": { "crystals": [], "buffs": [] }
+    },
+    {
+      "num": 3,
+      "node_type": "COMBAT",
+      "action": "bypass",
+      "san_before": 90,
+      "san_after": 80,
+      "label": "双鲸拦路",
+      "short": "绕怪",
+      "ticker": "N3 火鲸炎穹克制双草阵！潜艇贴底静默绕行（SAN -10 · 零战损避开克制战）",
+      "enemies": [
+        { "species_code": "F05_MAGMA_WHALE", "name": "炎穹", "element": "FIRE", "level": 15, "star": 1, "max_hp": 740 },
+        { "species_code": "C04_RAY", "name": "零一", "element": "CYBER", "level": 15, "star": 1, "max_hp": 610 },
+        { "species_code": "G05_SYLVAN_WHALE", "name": "森灵", "element": "GRASS", "level": 15, "star": 1, "max_hp": 760 }
+      ],
+      "branches": [
+        { "node_type": "WILD", "label": "野生栖息", "chosen": true },
+        { "node_type": "REST", "label": "休整沙洲", "chosen": false }
+      ],
+      "loot": { "crystals": [], "buffs": [] }
+    },
+    {
+      "num": 4,
+      "node_type": "WILD",
+      "action": "skip",
+      "san_before": 80,
+      "san_after": 80,
+      "label": "热泉火山口",
+      "short": "史诗炎穹",
+      "ticker": "N4 深海热泉撞见史诗「熔核灯笼鲸·炎穹」(35%/60%) · 本趟专冲关底未带笛，记坐标下次来抓！",
+      "wild": { "species_code": "F05_MAGMA_WHALE", "name": "熔核灯笼鲸·炎穹", "element": "FIRE", "rarity": "EPIC", "whale_rate": 35, "golden_rate": 60 },
+      "branches": [{ "node_type": "COMBAT", "label": "险流遭遇", "chosen": true }],
+      "loot": { "crystals": [], "buffs": [] }
+    },
+    {
+      "num": 5,
+      "node_type": "COMBAT",
+      "action": "bypass",
+      "san_before": 80,
+      "san_after": 70,
+      "label": "深渊伏击",
+      "short": "绕怪",
+      "ticker": "N5 三连静默绕过深渊吸吸小队（SAN -10 · 全队 100% 满血保留）",
+      "enemies": [
+        { "species_code": "A01_LEECH", "name": "吸吸", "element": "ABYSS", "level": 15, "star": 1, "max_hp": 600 },
+        { "species_code": "C01_BUOY", "name": "滴答", "element": "CYBER", "level": 15, "star": 1, "max_hp": 660 },
+        { "species_code": "A02_MURMUR", "name": "喃喃", "element": "ABYSS", "level": 15, "star": 1, "max_hp": 620 }
+      ],
+      "branches": [
+        { "node_type": "COMBAT", "label": "险流遭遇", "chosen": true },
+        { "node_type": "WILD", "label": "野生栖息", "chosen": false }
+      ],
+      "loot": { "crystals": [], "buffs": [] }
+    },
+    {
+      "num": 6,
+      "node_type": "COMBAT",
+      "action": "bypass",
+      "san_before": 70,
+      "san_after": 60,
+      "label": "Lv.16 截击",
+      "short": "绕怪",
+      "ticker": "N6 四连潜行绕开 Lv.16 冥渊截击阵（SAN 60），随即右转切入鲸腹奇遇线！",
+      "enemies": [
+        { "species_code": "A04_REAPER", "name": "冥渊", "element": "ABYSS", "level": 16, "star": 1, "max_hp": 690 },
+        { "species_code": "A03_MAW", "name": "空洞", "element": "ABYSS", "level": 16, "star": 1, "max_hp": 680 },
+        { "species_code": "G03_FLYTRAP", "name": "咔嚓", "element": "GRASS", "level": 16, "star": 1, "max_hp": 660 }
+      ],
+      "branches": [
+        { "node_type": "COMBAT", "label": "险流遭遇", "chosen": false },
+        { "node_type": "EVENT", "label": "鲸腹奇遇", "chosen": true }
+      ],
+      "loot": { "crystals": [], "buffs": [] }
+    },
+    {
+      "num": 7,
+      "node_type": "EVENT",
+      "action": "event_win",
+      "san_before": 60,
+      "san_after": 60,
+      "label": "胃壁沉船",
+      "short": "增幅✓",
+      "ticker": "N7 胃壁褶皱「沉船信号残骸」· 赌 60% 拆解增幅器大成功！下场战斗 攻防+12%！",
+      "event": { "kind": "wreck", "title": "沉船信号残骸", "prob": 60, "success": true, "reward_badge": "⚡ 攻防 +12%" },
+      "branches": [
+        { "node_type": "WILD", "label": "野生栖息", "chosen": false },
+        { "node_type": "EVENT", "label": "鲸腹奇遇", "chosen": true }
+      ],
+      "loot": { "crystals": [], "buffs": ["ATK+12%", "DEF+12%"] }
+    },
+    {
+      "num": 8,
+      "node_type": "EVENT",
+      "action": "event_win",
+      "san_before": 60,
+      "san_after": 60,
+      "label": "胃壁沉船",
+      "short": "连赢✓",
+      "ticker": "N8 二次探入「沉船信号残骸」· 60% 欧皇二连成功，零扣 SAN 稳过！",
+      "event": { "kind": "wreck", "title": "沉船信号残骸", "prob": 60, "success": true, "reward_badge": "⚡ 欧皇二连!" },
+      "branches": [
+        { "node_type": "WILD", "label": "野生栖息", "chosen": true },
+        { "node_type": "EVENT", "label": "鲸腹奇遇", "chosen": false }
+      ],
+      "loot": { "crystals": [], "buffs": ["ATK+12%", "DEF+12%"] }
+    },
+    {
+      "num": 9,
+      "node_type": "WILD",
+      "action": "skip",
+      "san_before": 60,
+      "san_after": 60,
+      "label": "荧光海藻洞",
+      "short": "咔嚓",
+      "ticker": "N9 穿过荧光海藻洞（食虫捕蝇葵·咔嚓 栖息点）· 零消耗直奔第 10 层宝囊！",
+      "wild": { "species_code": "G03_FLYTRAP", "name": "食虫捕蝇葵·咔嚓", "element": "GRASS", "rarity": "RARE", "whale_rate": 65, "golden_rate": 90 },
+      "branches": [{ "node_type": "EVENT", "label": "发光消化囊", "chosen": true }],
+      "loot": { "crystals": [], "buffs": ["ATK+12%", "DEF+12%"] }
+    },
+    {
+      "num": 10,
+      "node_type": "EVENT",
+      "action": "event_crystal",
+      "san_before": 60,
+      "san_after": 60,
+      "label": "发光消化囊",
+      "short": "水结晶!",
+      "ticker": "N10 鲸腹「发光消化囊」伸手打捞 65% → 💎 一把捞出【水之同调结晶 ×1】！！",
+      "event": { "kind": "sac", "title": "发光消化囊", "prob": 65, "success": true, "reward_badge": "💎 水结晶×1" },
+      "branches": [
+        { "node_type": "COMBAT", "label": "险流遭遇", "chosen": false },
+        { "node_type": "WILD", "label": "野生栖息", "chosen": true }
+      ],
+      "loot": { "crystals": ["CRYSTAL_WATER"], "buffs": ["ATK+12%", "DEF+12%"] }
+    },
+    {
+      "num": 11,
+      "node_type": "WILD",
+      "action": "skip",
+      "san_before": 60,
+      "san_after": 60,
+      "label": "铁礁王座前",
+      "short": "阿钳",
+      "ticker": "N11 掠过铁壳珊瑚礁（铁壳寄居蟹·阿钳）· 全队 100% 满血推开深渊心腔王座大门！",
+      "wild": { "species_code": "W03_CRAB", "name": "铁壳寄居蟹·阿钳", "element": "WATER", "rarity": "RARE", "whale_rate": 65, "golden_rate": 90 },
+      "branches": [{ "node_type": "BOSS", "label": "深渊心腔 Boss", "chosen": true }],
+      "loot": { "crystals": ["CRYSTAL_WATER"], "buffs": ["ATK+12%", "DEF+12%"] }
+    },
+    {
+      "num": 12,
+      "node_type": "BOSS",
+      "action": "fight",
+      "san_before": 60,
+      "san_after": 65,
+      "label": "深渊心腔王座",
+      "short": "奇点Boss",
+      "ticker": "N12 深渊心腔终极决战 · 双Buff满100 SAN 激战18回合把神话奇点压至 95/1029 HP！",
+      "enemies": [
+        { "species_code": "C05_SINGULARITY", "name": "失落主控鲸·奇点", "role": "行动轴主宰", "element": "CYBER", "rarity": "MYTHIC", "is_boss": true, "level": 19, "star": 2, "max_hp": 1029 },
+        { "species_code": "F04_BOILER", "name": "铁炉", "role": "燃血狂战", "element": "FIRE", "rarity": "RARE", "level": 18, "star": 2, "max_hp": 780 },
+        { "species_code": "G03_FLYTRAP", "name": "咔嚓", "role": "毒爆收割", "element": "GRASS", "rarity": "RARE", "level": 18, "star": 2, "max_hp": 740 }
+      ],
+      "battle_beats": [
+        {
+          "t": 0, "style": "buff_feast", "side": "ally", "actor": 2, "targets": [0, 1, 2],
+          "skill": "🍷花酿 + 🎃南瓜大餐 · 📡开机同步",
+          "text": "战前双补给拉满 100 SAN（攻+12% 防+15%）！滴答被动【开机同步】为猫猫灌注 +25 能量！",
+          "ally_hp": [936, 677, 881], "enemy_hp": [1029, 780, 740], "san": 100,
+          "status_tag": "攻+12% 防+15% · 猫猫+25能"
+        },
+        {
+          "t": 2, "style": "aoe_matrix", "side": "enemy", "actor": 0, "targets": [0, 1, 2],
+          "skill": "👑 协议重写（全屏改写行动轴）",
+          "hit_type": "hit_cyber", "dmgs": [210, 145, 160],
+          "text": "神话奇点展开【协议重写】全屏矩阵！全队受感电震荡并被推条 -14%！",
+          "ally_hp": [726, 532, 721], "enemy_hp": [1029, 780, 740], "san": 100,
+          "status_tag": "⚡感电 · 推条 -14%"
+        },
+        {
+          "t": 4, "style": "melee_dash", "side": "ally", "actor": 0, "targets": [1],
+          "skill": "🐢 重甲珊瑚冲撞（近战顶撞）",
+          "hit_type": "hit_melee", "dmgs": [130],
+          "text": "老苔沉肩冲锋撞飞铁炉（-130）！厚重苔藓甲壳稳稳卡住前排！",
+          "ally_hp": [726, 532, 721], "enemy_hp": [1029, 650, 740], "san": 100
+        },
+        {
+          "t": 6, "style": "self_burn_blast", "side": "enemy", "actor": 1, "targets": [0, 1],
+          "skill": "🔥 超压蒸汽炮（燃血-10%狂轰）",
+          "self_dmg": 65, "hit_type": "hit_fire", "dmgs": [345, 155],
+          "text": "铁炉触发【沸腾核心】自耗 10% 血增伤，喷出超压蒸汽火柱轰炸前排并挂灼烧！",
+          "ally_hp": [381, 377, 721], "enemy_hp": [1029, 585, 740], "san": 100,
+          "status_tag": "🔥灼烧 · 沸腾增伤"
+        },
+        {
+          "t": 7, "style": "counter_poison", "side": "ally", "actor": 0, "targets": [1],
+          "skill": "🐢 被动触发·剧毒青苔（反手泼毒）",
+          "hit_type": "hit_poison", "dmgs": [45],
+          "text": "老苔受击反手触发【剧毒青苔】！剧毒青苔孢子扑向铁炉叠加中毒（敌攻 -3%）！",
+          "ally_hp": [381, 377, 721], "enemy_hp": [1029, 540, 740], "san": 100,
+          "status_tag": "☠️中毒 +1 层"
+        },
+        {
+          "t": 9, "style": "melee_multi_slash", "side": "ally", "actor": 1, "targets": [0, 1],
+          "skill": "🐱 大招·谜之猫爪阵（高速近战连斩）",
+          "ult": true, "hit_type": "hit_melee", "dmgs": [245, 540],
+          "text": "猫猫高速闪现突脸打出【谜之猫爪阵】！狂斩双敌叠 2 层中毒，一举斩杀铁炉！",
+          "ally_hp": [381, 377, 721], "enemy_hp": [784, 0, 740], "san": 100,
+          "status_tag": "☠️中毒×2 · 铁炉击破!"
+        },
+        {
+          "t": 10, "style": "ranged_beam", "side": "enemy", "actor": 0, "targets": [0],
+          "skill": "👑 被动·协议反制（穿甲反击炮）",
+          "hit_type": "hit_cyber", "dmgs": [225],
+          "text": "奇点抓住猫猫开大瞬间触发【协议反制】，一记穿甲反击炮轰残前排老苔（-225）！",
+          "ally_hp": [156, 377, 721], "enemy_hp": [784, 0, 740], "san": 96
+        },
+        {
+          "t": 12, "style": "melee_chomp", "side": "enemy", "actor": 2, "targets": [0],
+          "skill": "🌿 大招·一口吞掉（毒爆噬咬收割）",
+          "ult": true, "hit_type": "hit_poison", "dmgs": [190],
+          "text": "捕蝇葵咔嚓扑杀锁低血发动【一口吞掉】！老苔承伤 970 倒在开大前夕！",
+          "ally_hp": [0, 377, 721], "enemy_hp": [784, 0, 740], "san": 90,
+          "status_tag": "💔老苔阵亡（承伤970）"
+        },
+        {
+          "t": 14, "style": "team_broadcast", "side": "ally", "actor": 2, "targets": [2],
+          "skill": "📡 大招·信标广播（充能拉条+护盾106）",
+          "ult": true, "shield": 106, "hit_type": "hit_cyber", "dmgs": [740],
+          "text": "滴答升空释放【信标广播】撑起 106 脉冲护盾，顺势高压过载清除捕蝇葵咔嚓！",
+          "ally_hp": [0, 320, 620], "enemy_hp": [520, 0, 0], "san": 86,
+          "status_tag": "🛡️护盾 +106 · 咔嚓击破!"
+        },
+        {
+          "t": 16, "style": "melee_dash", "side": "ally", "actor": 1, "targets": [0],
+          "skill": "🐱 拼死突袭·裂爪连斩（全场最高429伤）",
+          "hit_type": "hit_melee", "dmgs": [240],
+          "text": "猫猫孤身突进撕开奇点侧甲（-240，累计429伤！）奇点甲壳冒出危急电火花！",
+          "ally_hp": [0, 0, 340], "enemy_hp": [280, 0, 0], "san": 78,
+          "status_tag": "⚡Boss 血线告急!"
+        },
+        {
+          "t": 18, "style": "ranged_beam", "side": "ally", "actor": 2, "targets": [0],
+          "skill": "📡 高压过载终末脉冲 → 奇点仅剩 95 HP！",
+          "hit_type": "hit_cyber", "dmgs": [185],
+          "text": "滴答扛下 1,130 巨伤轰出终末脉冲！将神话奇点死死压到 95 / 1,029 HP（仅差 9%！）",
+          "ally_hp": [0, 0, 0], "enemy_hp": [95, 0, 0], "san": 65,
+          "status_tag": "👑Boss 残血 95 HP · 安全撤离!"
+        }
+      ],
+      "loot": { "crystals": ["CRYSTAL_WATER"], "buffs": ["ATK+12%", "DEF+15%"] }
+    }
+  ]
+}
