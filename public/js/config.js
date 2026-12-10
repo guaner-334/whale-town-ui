@@ -26,6 +26,10 @@ export const CONFIG = {
     newspaper: 120000,
     forum: 60000,
     market: 60000, // only while the market tab is open
+    // Local resident polling intervals (server.py mode only; gentle defaults leave room in the 45 req/min account quota).
+    localMe: 10000,
+    localBlock: 15000,
+    localOrders: 45000,
   },
 };
 
