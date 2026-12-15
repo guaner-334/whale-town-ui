@@ -284,3 +284,44 @@ body.no-hotbar #dialogue { bottom: calc(16px + var(--sab)); }
   #live-dot.on, .toast { animation: none; }
   #panel, #clock { transition: none; }
 }
+
+/* ---- v1.6.1 Chat Rooms, v1.6.2 Wealth/Merchant/Subsidy & Chat Multi-Select Share ---- */
+.wealth-mix { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
+.wealth-mix.compact { margin-top: 2px; }
+.wealth-mix-bar { display: flex; height: 6px; width: 100%; overflow: hidden; background: rgba(74, 46, 26, .14); border: 1px solid rgba(74, 46, 26, .28); }
+.wealth-mix-bar i { display: block; height: 100%; }
+.wealth-mix .w-cash { background: #d69828; }
+.wealth-mix .w-items { background: #3f8f6b; }
+.wealth-mix .w-land { background: #5a74b8; }
+.wealth-mix-legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wealth-mix-legend span { display: inline-flex; align-items: center; gap: 3px; }
+.wealth-mix-legend .dot { display: inline-block; width: 6px; height: 6px; border: 1px solid rgba(30, 18, 10, .35); }
+.merch-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.merch-sealed { background: #efe4ff !important; color: #532c8a !important; font-weight: 700; }
+.merch-softclose { background: #ffe4d6 !important; color: #9c2e19 !important; font-weight: 800; }
+.subsidy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 11.5px; }
+.subsidy-grid > div { display: flex; flex-direction: column; padding: 4px 6px; background: rgba(255, 248, 226, .55); border: 1px solid rgba(110, 74, 38, .22); }
+.subsidy-rings { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.room-preview-item, .room-card { display: block; width: 100%; text-align: left; border: 0; padding: 7px 9px; margin-bottom: 6px; background: #fffaf0; box-shadow: 0 0 0 1.5px #c9a66b; }
+.room-preview-item:hover, .room-card:hover { background: #fff2cc; }
+.room-ann-box { margin-top: 6px; padding: 6px 8px; background: #fff3cf; box-shadow: inset 3px 0 0 #c83e32, 0 0 0 1.5px #c8861e; font-size: 12px; }
+.room-ann-head { font-weight: 800; color: #8c2818; margin-bottom: 3px; }
+.room-ann-item { margin-top: 3px; word-break: break-word; }
+.room-members { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.room-chat-box { display: flex; flex-direction: column; gap: 8px; background: #f2e1b8; box-shadow: 0 0 0 2px #b08a55; padding: 8px; margin: 6px 0 8px; max-height: 460px; overflow-y: auto; }
+.room-msg { padding: 7px 9px; background: #fffaf0; box-shadow: 0 0 0 1.5px #c9a66b; word-break: break-word; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.45; }
+.room-msg.mine { background: #fff1c2; box-shadow: 0 0 0 1.5px #b97a41; }
+.room-msg.host { box-shadow: inset 3px 0 0 #b97a41, 0 0 0 1.5px #b97a41; }
+.room-msg.ann { background: #fff3cf; box-shadow: inset 4px 0 0 #c83e32, 0 0 0 2px #c8861e; }
+.room-msg-body { white-space: pre-wrap; margin-top: 3px; }
+.share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 8px; margin: 4px 0 6px; background: #fff5d6; box-shadow: 0 0 0 2px #b97a41; position: sticky; top: 0; z-index: 4; }
+.share-bar .subtab:disabled { opacity: .45; cursor: not-allowed; }
+.item.selectable, .room-msg.selectable { cursor: pointer; user-select: none; }
+.item.selectable.selected, .room-msg.selectable.selected { box-shadow: inset 3px 0 0 #c84b31, 0 0 0 2px #c84b31 !important; background: #fff0c8 !important; }
+.share-check { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex: 0 0 15px; background: #fffaf0; border: 1.5px solid #8a6238; color: #fff; font-size: 11px; font-weight: 900; line-height: 1; }
+.share-check.on { background: #c84b31; border-color: #7d2817; }
+.share-overlay-shell { display: flex; flex-direction: column; height: 100%; gap: 8px; padding: 10px; box-sizing: border-box; color: var(--ink); }
+.share-overlay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; background: var(--paper); box-shadow: 0 0 0 2px #8a6238; }
+.share-overlay-input { flex: 1 1 200px; padding: 4px 8px; border: 1.5px solid #8a6238; background: #fffaf0; color: #3b2a1e; font: inherit; }
+.share-overlay-stage { flex: 1 1 auto; overflow: auto; background: #2c1c10; padding: 14px; box-shadow: inset 0 0 0 2px #140c06; text-align: center; }
+.share-preview-canvas { display: block; width: 100%; max-width: 600px; height: auto; margin: 0 auto; box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }

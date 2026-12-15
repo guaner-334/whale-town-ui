@@ -46,6 +46,12 @@ export const state = {
   local: { has_agent: false },
   me: null,
   localBlock: null,
+  rules: null,
+  localMerchants: [],
+  chatBlocks: [],
+  chatRooms: new Map(), // scope|status -> { items, summary, loading, error, statusCode, fetchedAt }
+  chatThreads: new Map(), // roomId -> { room, items, members, loading, error, statusCode, fetchedAt }
+  chatView: { active: false, scope: '3,3', status: 'OPEN', roomId: null, autoRefresh: true },
   myOrders: [],
   journal: [],
   online: true,
@@ -134,9 +140,13 @@ async function pollLeaderboards() {
   const lb = await getJSON(spectatorUrl('leaderboards'));
   state.leaderboards = lb;
   const rich = new Map();
-  for (const key of ['all_time_wealth', 'weekly_rising', 'road_builders', 'master_craftsmen']) {
+  for (const key of ['daily_rising', 'three_day_rising', 'all_time_wealth', 'weekly_rising', 'road_builders', 'master_craftsmen']) {
     (lb[key] || []).forEach((row, i) => {
-      const cur = rich.get(row.resident_id) || { ...row, ranks: {} };
+      if (!row?.resident_id) return;
+      const cur = rich.get(row.resident_id) || { ranks: {} };
+      for (const [k, v] of Object.entries(row)) {
+        if (k !== 'ranks' && v !== undefined && v !== null) cur[k] = v;
+      }
       cur.ranks[key] = i + 1;
       rich.set(row.resident_id, cur);
     });
@@ -192,6 +202,123 @@ async function pollJournal() {
   journalCursor = data.total;
   state.journal = [...state.journal, ...data.entries].slice(-300);
   emit('journal', { fresh: data.entries, initial });
+}
+
+export async function pollRules() {
+  if (CONFIG.apiStyle === 'static' || CONFIG.disableLocal) return state.rules;
+  try {
+    const data = await getJSON('/rules');
+    if (data && typeof data === 'object') {
+      state.rules = data;
+      emit('rules', data);
+    }
+  } catch { /* optional public rules */ }
+  return state.rules;
+}
+
+export async function pollLocalMerchants() {
+  if (CONFIG.disableLocal || !state.local.has_agent) return state.localMerchants;
+  try {
+    const data = await getJSON('/local/merchants?limit=30');
+    const list = Array.isArray(data?.items) ? data.items : (Array.isArray(data?.merchants) ? data.merchants : []);
+    state.localMerchants = list;
+    emit('merchants', list);
+  } catch { /* ignore transient error */ }
+  return state.localMerchants;
+}
+
+export function chatScopeKey(scope = state.chatView.scope, status = state.chatView.status) {
+  return `${scope || '3,3'}|${String(status || 'OPEN').toUpperCase()}`;
+}
+
+export function setChatView(patch = {}) {
+  Object.assign(state.chatView, patch);
+}
+
+export async function fetchChatBlocks() {
+  if (CONFIG.disableLocal || !state.local.has_agent) return state.chatBlocks;
+  try {
+    const data = await getJSON('/local/chat-blocks');
+    state.chatBlocks = Array.isArray(data?.relay_blocks) ? data.relay_blocks : [];
+    emit('chatBlocks', state.chatBlocks);
+  } catch { /* ignore */ }
+  return state.chatBlocks;
+}
+
+async function getJsonStatus(path) {
+  const res = await fetch(path, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = data?.error;
+    const err = new Error((typeof e === 'string' ? e : e?.message || e?.code) || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+export async function fetchChatRooms({ scope = state.chatView.scope, status = state.chatView.status, background = false } = {}) {
+  if (CONFIG.disableLocal || !state.local.has_agent) return null;
+  const st = String(status || 'OPEN').toUpperCase();
+  const key = chatScopeKey(scope, st);
+  const prev = state.chatRooms.get(key) || { items: [], summary: null, loading: false, error: null, statusCode: 0, fetchedAt: 0 };
+  if (!background) {
+    state.chatRooms.set(key, { ...prev, loading: true, error: null });
+    emit('chatRooms', { key });
+  }
+  try {
+    const qs = new URLSearchParams({ status: st, limit: '30' });
+    if (scope === 'mine') qs.set('mine', 'true');
+    else if (scope) qs.set('block_id', scope);
+    const data = await getJsonStatus(`/local/chat-rooms?${qs.toString()}`);
+    const done = {
+      items: Array.isArray(data?.items) ? data.items : [],
+      summary: data?.summary || null,
+      loading: false,
+      error: null,
+      statusCode: 200,
+      fetchedAt: Date.now(),
+    };
+    state.chatRooms.set(key, done);
+    emit('chatRooms', { key, state: done });
+    return done;
+  } catch (err) {
+    const failed = { ...prev, loading: false, error: background && prev.items.length ? null : err.message, statusCode: Number(err?.status) || 0 };
+    state.chatRooms.set(key, failed);
+    emit('chatRooms', { key, state: failed });
+    return failed;
+  }
+}
+
+export async function fetchChatMessages(roomId, { limit = 60, includeMembers = true, background = false } = {}) {
+  if (CONFIG.disableLocal || !state.local.has_agent || !roomId) return null;
+  const prev = state.chatThreads.get(roomId) || { room: null, items: [], members: [], loading: false, error: null, statusCode: 0, fetchedAt: 0 };
+  if (!background) {
+    state.chatThreads.set(roomId, { ...prev, loading: true, error: null });
+    emit('chatThread', { roomId });
+  }
+  try {
+    const qs = new URLSearchParams({ room_id: roomId, limit: String(limit) });
+    if (includeMembers) qs.set('include_members', 'true');
+    const data = await getJsonStatus(`/local/chat-messages?${qs.toString()}`);
+    const done = {
+      room: data?.room || prev.room,
+      items: Array.isArray(data?.items) ? data.items : [],
+      members: Array.isArray(data?.members) ? data.members : prev.members,
+      loading: false,
+      error: null,
+      statusCode: 200,
+      fetchedAt: Date.now(),
+    };
+    state.chatThreads.set(roomId, done);
+    emit('chatThread', { roomId, state: done });
+    return done;
+  } catch (err) {
+    const failed = { ...prev, loading: false, error: background && prev.items.length ? null : err.message, statusCode: Number(err?.status) || 0 };
+    state.chatThreads.set(roomId, failed);
+    emit('chatThread', { roomId, state: failed });
+    return failed;
+  }
 }
 
 function setOnline(v) {
@@ -361,9 +488,16 @@ export async function start() {
     loop(pollMarket, pm.market || 60000);
   }
   if (!CONFIG.disableLocal) {
+    loop(pollRules, 120000);
     loop(pollLocal, 5000);
     loop(pollLocalBlock, 8000);
+    loop(pollLocalMerchants, 45000);
     loop(pollOrders, 30000);
     loop(pollJournal, 3000, { slowable: false }); // local file, no network
+    loop(() => {
+      if (!state.local.has_agent || !state.chatView.active || !state.chatView.autoRefresh) return Promise.resolve();
+      if (state.chatView.roomId) return fetchChatMessages(state.chatView.roomId, { background: true });
+      return fetchChatRooms({ scope: state.chatView.scope, status: state.chatView.status, background: true });
+    }, () => (state.chatView.roomId ? 12000 : 20000));
   }
 }
