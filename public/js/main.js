@@ -23,6 +23,7 @@ on('local', (l) => { game.myId = l.has_agent ? l.resident_id : null; });
 on('overview', ({ overview, moved, arrived }) => game.setOverview(overview, { moved, arrived }));
 on('me', (me) => game.syncMyActor(me));
 on('localBlock', (blk) => game.syncLocalBlock(blk));
+on('merchants', () => game.syncMerchants(state.overview));
 on('events', ({ fresh, initial }) => game.handleEvents(fresh, initial));
 
 // Things our own agent just did show up on the map straight away.

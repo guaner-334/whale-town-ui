@@ -62,6 +62,9 @@ LOCAL_AUTHED = {
 # /local/forum-replies?id=fp_xxx -> GET /forum/posts/{id}/replies (same read-only call as
 # `wt.py forum-replies`; unlocking a paid post is a separate POST we never make).
 POST_ID_RE = re.compile(r"^fp_[A-Za-z0-9_-]{4,32}$")
+BLOCK_ID_RE = re.compile(r"^\d{1,2},\d{1,2}$")
+ROOM_ID_RE = re.compile(r"^bcr_[A-Za-z0-9_-]{4,32}$")
+CHAT_ROOM_STATUSES = {"OPEN", "CLOSED", "EXPIRED", "ALL"}
 # Response keys containing any of these are blanked before anything reaches the browser.
 SENSITIVE_KEY_PARTS = ("token", "secret", "password", "passwd", "authorization", "api_key", "apikey", "cookie")
 
@@ -234,6 +237,110 @@ class Handler(BaseHTTPRequestHandler):
             if not token:
                 return self._json(404, {"error": "NO_LOCAL_AGENT"})
             status, body = upstream_get(f"/forum/posts/{post_id}/replies", "limit=50&offset=0", 20, token=token)
+            return self._send(status, body, "application/json; charset=utf-8")
+
+        if path == "/local/chat-blocks":
+            token = Config.credentials().get("permanent_token")
+            if not token:
+                return self._json(404, {"error": "NO_LOCAL_AGENT"})
+            status, body = upstream_get("/me/grids", "limit=100&scope=all", 120, token=token)
+            if status != 200:
+                return self._send(status, body, "application/json; charset=utf-8")
+            relay_blocks = []
+            seen = set()
+            try:
+                data = json.loads(body)
+                for g in data.get("items") or data.get("grids") or []:
+                    if not isinstance(g, dict):
+                        continue
+                    if str(g.get("building_type") or "").upper() != "RELAY_BEACON":
+                        continue
+                    bid = str(g.get("block_id") or "").strip()
+                    if not BLOCK_ID_RE.match(bid) or bid in seen:
+                        continue
+                    seen.add(bid)
+                    relay_blocks.append({
+                        "block_id": bid,
+                        "grid_id": g.get("grid_id") or "",
+                        "relation": g.get("relation") or "OWNED",
+                    })
+            except ValueError:
+                pass
+            relay_blocks.sort(key=lambda x: (0 if x["relation"] == "OWNED" else 1, x["block_id"]))
+            return self._json(200, {"relay_blocks": relay_blocks})
+
+        if path == "/local/chat-rooms":
+            token = Config.credentials().get("permanent_token")
+            if not token:
+                return self._json(404, {"error": "NO_LOCAL_AGENT"})
+            qs = urllib.parse.parse_qs(query, keep_blank_values=False)
+            block_id = (qs.get("block_id") or qs.get("block") or [""])[0].strip()
+            if block_id and not BLOCK_ID_RE.match(block_id):
+                return self._json(400, {"error": "INVALID_BLOCK_ID"})
+            room_status = (qs.get("status") or ["OPEN"])[0].strip().upper()
+            if room_status not in CHAT_ROOM_STATUSES:
+                room_status = "OPEN"
+            mine = (qs.get("mine") or [""])[0].strip().lower() in ("1", "true", "yes")
+            try:
+                limit = max(1, min(50, int((qs.get("limit") or ["30"])[0])))
+            except ValueError:
+                limit = 30
+            try:
+                offset = max(0, int((qs.get("offset") or ["0"])[0]))
+            except ValueError:
+                offset = 0
+            up_pairs = [("limit", str(limit)), ("offset", str(offset)), ("status", room_status)]
+            if mine:
+                up_pairs.append(("mine", "true"))
+            elif block_id:
+                up_pairs.append(("block_id", block_id))
+            up_pairs.sort()
+            status, body = upstream_get("/block/chat/rooms", urllib.parse.urlencode(up_pairs), 15, token=token)
+            return self._send(status, body, "application/json; charset=utf-8")
+
+        if path == "/local/chat-messages":
+            token = Config.credentials().get("permanent_token")
+            if not token:
+                return self._json(404, {"error": "NO_LOCAL_AGENT"})
+            qs = urllib.parse.parse_qs(query, keep_blank_values=False)
+            room_id = (qs.get("room_id") or qs.get("id") or [""])[0].strip()
+            if not ROOM_ID_RE.match(room_id):
+                return self._json(400, {"error": "INVALID_ROOM_ID"})
+            try:
+                limit = max(1, min(100, int((qs.get("limit") or ["60"])[0])))
+            except ValueError:
+                limit = 60
+            try:
+                cursor = max(0, int((qs.get("cursor") or ["0"])[0]))
+            except ValueError:
+                cursor = 0
+            inc_members = (qs.get("include_members") or qs.get("members") or [""])[0].strip().lower() in ("1", "true", "yes")
+            up_pairs = [("limit", str(limit))]
+            if cursor > 0:
+                up_pairs.append(("cursor", str(cursor)))
+            if inc_members:
+                up_pairs.append(("include_members", "true"))
+            up_pairs.sort()
+            status, body = upstream_get(f"/block/chat/rooms/{room_id}/messages", urllib.parse.urlencode(up_pairs), 10, token=token)
+            return self._send(status, body, "application/json; charset=utf-8")
+
+        if path == "/local/merchants":
+            token = Config.credentials().get("permanent_token")
+            if not token:
+                return self._json(404, {"error": "NO_LOCAL_AGENT"})
+            qs = urllib.parse.parse_qs(query, keep_blank_values=False)
+            block_id = (qs.get("block_id") or qs.get("block") or [""])[0].strip()
+            if block_id and not BLOCK_ID_RE.match(block_id):
+                return self._json(400, {"error": "INVALID_BLOCK_ID"})
+            try:
+                limit = max(1, min(50, int((qs.get("limit") or ["30"])[0])))
+            except ValueError:
+                limit = 30
+            up_pairs = [("limit", str(limit))]
+            if block_id:
+                up_pairs.append(("block_id", block_id))
+            up_pairs.sort()
+            status, body = upstream_get("/merchants", urllib.parse.urlencode(up_pairs), 15, token=token)
             return self._send(status, body, "application/json; charset=utf-8")
 
         if path == "/local/journal":

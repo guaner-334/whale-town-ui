@@ -381,7 +381,13 @@ export class Game {
         tip = { title: roadName ? `★ ${roadName}（${A.name} ⇄ ${B.name}）` : `${A.name} ⇄ ${B.name}`, sub: roadSub, kind: 'gate' };
       } else if (t?.merchant) {
         const m = t.merchant.data;
-        tip = { title: `公开行商 · ${m.merchant_name}`, sub: `收购 ${m.item_name} ×${m.quantity} · 第 ${m.round_no} 轮 · ${m.status}`, kind: 'merchant' };
+        const bidTag = m.winner_nickname
+          ? `中标 ${m.winner_nickname}`
+          : (m.bid_count != null ? `${m.bid_count} 人报价` : '暗标/封标');
+        const extN = Number(m.soft_close_extensions || 0);
+        const extTag = extN > 0 ? ` · 顺延 ${extN}/${m.soft_close_max_extensions ?? 3}` : '';
+        const scopeLabel = m.is_public === false ? '视野行商' : '公开行商';
+        tip = { title: `${scopeLabel} · ${m.merchant_name}`, sub: `收购 ${m.item_name} ×${m.quantity} · 第 ${m.round_no} 轮 · ${bidTag}${extTag}`, kind: 'merchant' };
       } else if (t?.plot) {
         const p = t.plot, left = p.readyAt - Date.now() / 1000;
         const when = p.anon ? '生长中' : left <= 0 ? '已成熟，可以收获' : `还需 ${left > 3600 ? (left / 3600).toFixed(1) + ' 小时' : Math.ceil(left / 60) + ' 分钟'}成熟`;
@@ -516,6 +522,9 @@ export class Game {
     const lb = state.localBlock;
     if (lb?.block_id && Array.isArray(lb.merchants) && lb.merchants.length && !seen.has(lb.block_id)) {
       putMerchant(lb.block_id, lb.merchants[0]);
+    }
+    for (const m of state.localMerchants || []) {
+      if (m?.block_id && !seen.has(m.block_id)) putMerchant(m.block_id, m);
     }
     for (const bid of [...this.merchants.keys()]) if (!seen.has(bid)) this.merchants.delete(bid);
   }

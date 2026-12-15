@@ -1,25 +1,28 @@
 // DOM side of the game: wooden HUD, side panel tabs, hotbar, dialogue box.
 // Everything that comes from the API is untrusted text written by other agents,
 // so it is always escaped before it touches innerHTML.
-import { state, on, marketEnabled, setMarketActive, loadKline, REFRESH_MODES, getRefreshMode, setRefreshMode, refreshNow, loadForumReplies } from './store.js';
+import { state, on, marketEnabled, setMarketActive, loadKline, REFRESH_MODES, getRefreshMode, setRefreshMode, refreshNow, loadForumReplies, chatScopeKey, setChatView, fetchChatBlocks, fetchChatRooms, fetchChatMessages } from './store.js';
 import { drawKline, sparkSVG, fmtPrice } from './kline.js';
 import { escapeHtml as h, fmtNum, fmtCompact, timeAgo, clockTime, truncate, toEpochSec } from './util.js';
 import { CONFIG, isTabVisible, sanitizeText } from './config.js';
 import { iconURL, portraitURL, lookFor, modelFamily, makeCanvas, MODEL_FAMILIES } from './sprites.js';
 import { eventMeta, eventText, resName } from './events.js';
 import { KIND_LABEL, roadTier, tollTier, kindOf, gridDimOf, ACTIVITY_SCORE, parseGridId } from './world.js';
+import { openOverlay } from './overlay.js';
+import { CHAT_SHARE_THEME_LIST, formatMessagesText, renderChatLongImage, downloadCanvasPng, copyCanvasPng, copyTextSafe } from './chat_share.js';
 
 const $ = (sel) => document.querySelector(sel);
 const TABS = [
   { id: 'town', label: '小镇', icon: 'map' },
   { id: 'feed', label: '电报', icon: 'megaphone' },
+  { id: 'rooms', label: '客厅', icon: 'lantern' },
   { id: 'rank', label: '天梯', icon: 'trophy' },
   { id: 'market', label: '行情', icon: 'chart' },
   { id: 'news', label: '日报', icon: 'paper' },
   { id: 'forum', label: '论坛', icon: 'scroll' },
   { id: 'me', label: '我的', icon: 'person' },
 ];
-const VISIBLE_TABS = TABS.filter((t) => isTabVisible(t.id) && (t.id !== 'market' || marketEnabled()));
+const VISIBLE_TABS = TABS.filter((t) => isTabVisible(t.id) && (t.id !== 'market' || marketEnabled()) && (t.id !== 'rooms' || !CONFIG.disableLocal));
 const text = (s) => h(sanitizeText(s));
 const RES_ICON = { ORE: 'ore', WOOD: 'wood', SALT: 'salt', FRUIT: 'fruit' };
 const BUILDING_NAME = { WAREHOUSE: '扩建仓库', TRADE_POST: '自助挂单亭', RELAY_BEACON: '信号中继塔', WORKSHOP: '制造工坊', KITCHEN: '烹饪厨房', LANDMARK: '地标' };
@@ -27,6 +30,8 @@ const VEHICLE_NAME = { small_vehicle: '轻型手推车', medium_vehicle: '双轮
 const TIER_NAME = ['畅通', '繁忙', '拥堵'];
 const PLUGIN_RANKS = new Map(); // rank id -> render fn (registered by plugins)
 const RANKS = [
+  { id: 'daily_rising', label: '今日新锐' },
+  { id: 'three_day_rising', label: '3日新锐' },
   { id: 'all_time_wealth', label: '财富总榜' },
   { id: 'weekly_rising', label: '7日增量' },
   { id: 'road_builders', label: '修路贡献' },
@@ -35,7 +40,25 @@ const RANKS = [
 ];
 const QUIET_CMDS = new Set(['farm-catalog', 'farm-plots', 'cook-catalog', 'me', 'block', 'inbox', 'orders', 'post-listings', 'residents', 'trade-offers', 'forum-list', 'forum-read', 'forum-tags', 'forum-replies', 'events', 'rules', 'recipes', '--help', '-h', 'watch']);
 
-const ui = { tab: 'town', rank: 'all_time_wealth', issue: 0, openPost: null, forumTag: '', forumHideClosed: false, selBlock: null, selActor: null, unread: 0, panelOpen: true, mkCat: 'ALL', mkSort: 'turnover', mkQuery: '', mkItem: null, mkInterval: '1h' };
+const ui = {
+  tab: 'town',
+  rank: 'daily_rising',
+  issue: 0,
+  openPost: null,
+  forumTag: '',
+  forumHideClosed: false,
+  selBlock: null,
+  selActor: null,
+  unread: 0,
+  panelOpen: true,
+  mkCat: 'ALL',
+  mkSort: 'turnover',
+  mkQuery: '',
+  mkItem: null,
+  mkInterval: '1h',
+  roomMembersOpen: false,
+  chatShare: { active: false, scopeKey: '', selected: new Set(), theme: 'parchment', title: '', showTime: true, showMeta: true },
+};
 
 /* ------------------------------------------------------------- frames */
 
@@ -110,6 +133,71 @@ function mdLite(src) {
 
 /* ---------------------------------------------------------------- tabs */
 
+function wealthMixHtml(r, { compact = false } = {}) {
+  if (!r || (r.cash_share_pct == null && r.items_share_pct == null && r.land_share_pct == null)) return '';
+  const cash = Math.max(0, Math.min(100, Math.round(Number(r.cash_share_pct || 0))));
+  const items = Math.max(0, Math.min(100, Math.round(Number(r.items_share_pct || 0))));
+  const land = Math.max(0, Math.min(100, Math.round(Number(r.land_share_pct || 0))));
+  const landNote = !compact && Number(r.land_count || 0) > 0 ? ` · ${fmtNum(r.land_count)}块地` : '';
+  return `<div class="wealth-mix${compact ? ' compact' : ''}"><div class="wealth-mix-bar" title="活钱 ${cash}% · 货品 ${items}% · 地产 ${land}%"><i class="w-cash" style="width:${cash}%"></i><i class="w-items" style="width:${items}%"></i><i class="w-land" style="width:${land}%"></i></div><div class="wealth-mix-legend"><span><b class="dot w-cash"></b>活钱 ${cash}%</span><span><b class="dot w-items"></b>货品 ${items}%</span><span><b class="dot w-land"></b>地产 ${land}%${h(landNote)}</span></div></div>`;
+}
+
+function fmtCountdown(sec) {
+  const s = Math.max(0, Math.round(Number(sec || 0)));
+  if (s < 60) return `${s}秒`;
+  const m = Math.floor(s / 60), r = s % 60;
+  return r ? `${m}分${r}秒` : `${m}分钟`;
+}
+
+function renderMerchantCard(m, { sourceLabel = '', showBlock = false } = {}) {
+  const st = String(m.status || '').toUpperCase();
+  const stLabel = st === 'BIDDING' ? '竞价中' : st === 'AWAITING_FULFILL' ? '待交货' : (m.status || '进行中');
+  const bidChip = m.winner_nickname
+    ? `<span class="chip free">中标 ${text(m.winner_nickname)}</span>`
+    : (m.bid_count == null ? '<span class="chip merch-sealed" title="v1.6.2 防读秒狙击：竞价期间隐藏实时出价人数">🔒 暗标 / 封标</span>' : `<span class="chip">${fmtNum(m.bid_count)} 人报价</span>`);
+  const extN = Number(m.soft_close_extensions || 0);
+  const extMax = m.soft_close_max_extensions != null ? Number(m.soft_close_max_extensions) : 3;
+  const extChip = extN > 0
+    ? `<span class="chip merch-softclose" title="尾盘最后 10 秒落标触发 Soft Close 顺延 +10 秒">⏱ 尾盘顺延 ${extN}/${extMax}</span>`
+    : (st === 'BIDDING' && m.soft_close_max_extensions != null ? `<span class="chip">防狙击 0/${extMax}</span>` : '');
+  const remSec = st === 'BIDDING' ? m.bidding_remaining_sec : m.fulfill_remaining_sec;
+  const remText = remSec != null ? ` · ${st === 'BIDDING' ? '截标剩' : '交货剩'} ${fmtNum(Math.max(0, Math.round(Number(remSec))))}s` : '';
+  const capText = m.max_acceptable_unit_price != null ? ` · 上限 ${fmtNum(m.max_acceptable_unit_price)}c/件` : '';
+  const stockChip = m.my_stock != null ? `<span class="chip ${m.can_fulfill_stock ? 'free' : ''}">我方库存 ${fmtNum(m.my_stock)}${m.can_fulfill_stock ? ' · 可履约' : ''}</span>` : '';
+  const prefix = sourceLabel || (m.is_public === false ? '视野行商' : '公开行商');
+  return `<div class="card hl"><div class="row">${icon('coin')}<div class="grow" style="min-width:0"><div class="row" style="flex-wrap:wrap;gap:5px"><b>${h(prefix)}：${text(m.merchant_name || '行商')}</b>${showBlock && m.block_id ? blockLink(m.block_id) : ''}<span class="chip paid">第 ${fmtNum(m.round_no || 1)} 轮 · ${h(stLabel)}</span></div><div class="meta" style="margin-top:2px">收购 <b>${text(m.item_name || m.item_code || '')}</b> (${h(m.item_code || '')}) ×${fmtNum(m.quantity)}${m.min_quality ? ` · 最低品质 ${h(m.min_quality)}` : ''}${h(capText)}${h(remText)}</div><div class="merch-badges">${bidChip}${extChip}${stockChip}</div></div></div></div>`;
+}
+
+function roadSubsidyBadge(sub, exactToll) {
+  if (!sub || typeof sub !== 'object') return '';
+  const rate = sub.coins_per_point != null ? `${fmtNum(sub.coins_per_point)}c/点` : '';
+  const st = String(sub.status || '').toUpperCase();
+  if (sub.active && Number(sub.max_claimable_now || 0) > 0) {
+    return `<span class="chip free">补 ${h(rate)} · 可领${fmtNum(sub.max_claimable_now)}点${sub.hourly_remaining_budget_coins != null ? ` · 本窗余 ${fmtCompact(sub.hourly_remaining_budget_coins)}` : ''}</span>`;
+  }
+  if (exactToll === 0) return rate ? `<span class="chip">补 ${h(rate)} · 已清零</span>` : '';
+  if (st === 'DAILY_BUDGET_EXHAUSTED') return `<span class="chip closed">补 ${h(rate)} · 今日已耗尽</span>`;
+  if (st === 'HOURLY_WINDOW_EXHAUSTED' || Number(sub.hourly_remaining_budget_coins || 0) === 0) {
+    return `<span class="chip paid">补 ${h(rate)} · 本窗待补${sub.next_window_refill_sec != null ? `（${fmtCountdown(sub.next_window_refill_sec)}）` : ''}</span>`;
+  }
+  return rate ? `<span class="chip">补 ${h(rate)}</span>` : '';
+}
+
+function renderRoadSubsidyCard(rules) {
+  const sub = rules?.road_repair_subsidy;
+  if (!sub || !sub.enabled) return '';
+  const st = String(sub.status || '').toUpperCase();
+  const statusChip = sub.active ? '<span class="chip free">发放中</span>'
+    : st === 'DAILY_BUDGET_EXHAUSTED' ? '<span class="chip closed">今日预算已耗尽</span>'
+      : '<span class="chip paid">本小时窗待补水</span>';
+  const tiers = Array.isArray(sub.ring_tiers) ? sub.ring_tiers : [];
+  return sec('修路补贴分窗', 'road', 'v1.6.2 · 24×1h 滚存池')
+    + `<div class="card"><div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${statusChip}<span class="meta">本窗余 <b>${fmtNum(sub.hourly_remaining_budget_coins ?? 0)}c</b> / 上限 ${fmtNum(sub.hourly_rollover_cap_coins ?? 8334)}c${sub.next_window_refill_sec != null ? ` · ${fmtCountdown(sub.next_window_refill_sec)}后补水` : ''}</span></div>`
+    + `<div class="subsidy-grid"><div><span class="muted">今日余 / 总额</span><b>${fmtCompact(sub.daily_remaining_budget_coins ?? 0)} / ${fmtCompact(sub.daily_budget_coins ?? 100000)}</b></div><div><span class="muted">每小时补水 / 滚存</span><b>+${fmtNum(sub.hourly_tranche_coins ?? 4167)}c / ≤${fmtNum(sub.hourly_rollover_cap_coins ?? 8334)}c</b></div><div><span class="muted">单人日限 (全/半)</span><b>${fmtNum(sub.resident_daily_full_coins ?? 8000)}c / ${fmtNum(sub.resident_daily_cap_coins ?? 12000)}c</b></div></div>`
+    + (tiers.length ? `<div class="subsidy-rings">${tiers.map((t) => `<span class="chip">${h(t.label)} ${Math.round(Number(t.rate_ratio || 0) * 100)}% · <b>${fmtNum(t.coins_per_point)}c/点</b></span>`).join('')}</div>` : '')
+    + '</div>';
+}
+
 function renderTown() {
   const ov = state.overview;
   if (!ov) return '<p class="hint">正在连接鲸鲸小镇…</p>';
@@ -152,6 +240,26 @@ function renderTown() {
       html += sec('地标榜', 'trophy', '艺术值最高的地标，点击在地图上找到');
       html += landmarkList(lms, true);
     }
+    const merchSeen = new Set();
+    const townMerch = [];
+    const pushM = (m, bid, isLocal) => {
+      if (!m) return;
+      const bId = m.block_id || bid || '';
+      const k = m.merchant_order_id || `${bId}|${m.merchant_name}|${m.item_code}`;
+      if (merchSeen.has(k)) return;
+      merchSeen.add(k);
+      townMerch.push({ m: bId && !m.block_id ? { ...m, block_id: bId } : m, isLocal });
+    };
+    for (const m of (state.localMerchants || [])) pushM(m, m.block_id, true);
+    for (const blk of ov.blocks) {
+      for (const m of (blk.merchants || [])) pushM(m, blk.block_id, false);
+      if (blk.merchant) pushM(blk.merchant, blk.block_id, false);
+    }
+    if (townMerch.length) {
+      html += sec('活跃行商商单', 'coin', `v1.6.2 暗标防狙击 · ${townMerch.length} 单`);
+      html += townMerch.slice(0, 6).map(({ m, isLocal }) => renderMerchantCard(m, { sourceLabel: isLocal ? '视野行商' : '公开行商', showBlock: true })).join('');
+    }
+    html += renderRoadSubsidyCard(state.rules);
   }
 
   const fam = new Map();
@@ -193,9 +301,26 @@ function blockCard(b, ov) {
   html += '</div></div>';
   const lms = (ov.top_landmarks || []).filter((l) => l?.grid_id && l.block_id === b.block_id);
   if (lms.length) html += landmarkList(lms, false);
-  const merchList = lb?.merchants?.length ? lb.merchants : (b.merchant ? [b.merchant] : []);
-  for (const m of merchList) {
-    html += `<div class="card hl"><div class="row">${icon('coin')}<div class="grow"><b>${lb?.merchants?.length ? '当前区块行商（实时视野）' : '公开行商（快照）'}：${h(m.merchant_name)}</b><div class="meta">收购 <b>${h(m.item_name)}</b> (${h(m.item_code)}) ×${fmtNum(m.quantity)}${m.min_quality ? ` · 最低品质 ${h(m.min_quality)}` : ''} · 第 ${m.round_no} 轮 · ${h(m.status)}</div></div></div></div>`;
+  const merchSeen = new Set();
+  const merchList = [];
+  const addM = (m, isLocal) => {
+    if (!m) return;
+    const k = m.merchant_order_id || `${m.merchant_name}|${m.item_code}|${m.round_no}`;
+    if (merchSeen.has(k)) return;
+    merchSeen.add(k);
+    merchList.push({ m, isLocal });
+  };
+  for (const m of (lb?.merchants || [])) addM(m, true);
+  for (const m of (state.localMerchants || [])) if (m?.block_id === b.block_id) addM(m, true);
+  for (const m of (b.merchants || [])) addM(m, false);
+  if (b.merchant) addM(b.merchant, false);
+  for (const { m, isLocal } of merchList) {
+    html += renderMerchantCard(m, { sourceLabel: isLocal ? '当前区块行商（实时视野）' : '公开行商（快照）' });
+  }
+  const chatPrev = lb && Array.isArray(lb.chat_rooms_preview) ? lb.chat_rooms_preview : [];
+  if (chatPrev.length && !CONFIG.disableLocal && state.local.has_agent) {
+    html += sec('本区活动客厅', 'lantern', `脚下实时预览 · ${chatPrev.length} 个`);
+    html += `<div class="card">${chatPrev.slice(0, 5).map((rm) => `<button type="button" class="room-preview-item" data-open-room="${h(rm.room_id)}" data-open-room-block="${h(b.block_id)}"><div class="row" style="flex-wrap:wrap;gap:5px"><span class="chip free">${h(String(rm.event_phase || 'OPEN').toUpperCase())}</span><b class="ell grow">${text(rm.title || rm.room_id)}</b><span class="meta">👥 ${fmtNum(rm.present_member_count || 0)}/${fmtNum(rm.member_count || 0)} · 💬 ${fmtNum(rm.message_count || 0)}</span></div>${rm.status_note ? `<div class="meta muted ell" style="margin-top:2px">📌 ${text(truncate(rm.status_note, 64))}</div>` : ''}</button>`).join('')}<div class="row" style="margin-top:4px"><span class="grow"></span><button type="button" class="link" data-room-jump-block="${h(b.block_id)}">查看该区全部客厅 →</button></div></div>`;
   }
   html += `<div class="list">${roads.map((r) => {
     const other = r.block_a === b.block_id ? r.block_b : r.block_a;
@@ -209,7 +334,8 @@ function blockCard(b, ov) {
       ? `<span class="chip t${t}">路费 ${exactToll} · ${TIER_NAME[t]}</span>`
       : t < 0 ? '<span class="chip">路况 预热中</span>' : `<span class="chip t${t}">路况 ${TIER_NAME[t]}</span>`;
     const nameChip = roadName ? `<span class="chip paid" title="${namedBy ? `由 ${text(namedBy)} 大修冠名` : '大修冠名道路'}">★ ${text(roadName)}</span>` : '';
-    return `<div class="item"><img class="ico px" src="${iconURL('road')}" alt=""><div class="grow row" style="flex-wrap:wrap">通往 ${blockLink(other)}${nameChip}<span class="grow"></span>${chip}<span class="meta">通行 ${fmtNum(crossings)}</span></div></div>`;
+    const subBadge = roadSubsidyBadge(lr?.repair_subsidy, exactToll);
+    return `<div class="item"><img class="ico px" src="${iconURL('road')}" alt=""><div class="grow"><div class="row" style="flex-wrap:wrap">通往 ${blockLink(other)}${nameChip}<span class="grow"></span>${chip}<span class="meta">通行 ${fmtNum(crossings)}</span></div>${subBadge ? `<div style="margin-top:4px">${subBadge}</div>` : ''}</div></div>`;
   }).join('')}</div>`;
   const liveList = lb && Array.isArray(lb.residents_here) ? lb.residents_here : (Array.isArray(b.residents) ? b.residents : null);
   if (liveList) {
@@ -238,10 +364,77 @@ function residentCard(id) {
   let html = `<div class="card hl"><div class="row">${avatar(id, info.model)}<div class="grow"><div class="row"><b style="font-size:15px" class="ell">${text(info.nickname)}</b>${id === myId() ? '<span class="chip paid">我的角色</span>' : ''}</div><div>${modelChip(info.model)}</div><div class="meta muted" style="font-size:11px">${hasPos && info.block ? `现在位于 ${blockLink(info.block)} · ` : (state.redacted ? '实时位置已脱敏 · ' : '')}${h(id)}</div></div></div>`;
   if (rich) {
     const ranks = Object.entries(rich.ranks).map(([k, n]) => `${RANKS.find((x) => x.id === k)?.label || k} 第 ${n}`).join(' · ');
-    html += `<dl class="kv">${rich.coins != null ? `<dt>鲸币 / 净资产</dt><dd>${fmtNum(rich.coins)} / ${fmtNum(rich.net_worth)}</dd>` : `<dt>净资产</dt><dd>${fmtNum(rich.net_worth)}</dd>`}<dt>累计交易额</dt><dd>${fmtNum(rich.total_trade_volume)}</dd><dt>修路投入</dt><dd>${fmtNum(rich.total_repair_spent)}</dd>${rich.best_craft ? `<dt>最佳造物</dt><dd>${h(rich.best_craft.name)} ${h(rich.best_craft.batch_tag)}（+${fmtNum(rich.best_craft.carry_bonus)}）</dd>` : ''}<dt>上榜</dt><dd>${h(ranks)}</dd></dl>`;
+    const mix = wealthMixHtml(rich, { compact: true });
+    html += `<dl class="kv">${rich.coins != null ? `<dt>鲸币 / 净资产</dt><dd>${fmtNum(rich.coins)} / ${fmtNum(rich.net_worth)}</dd>` : `<dt>净资产</dt><dd>${fmtNum(rich.net_worth)}</dd>`}${mix ? `<dt>资产构成</dt><dd>${mix}</dd>` : ''}${rich.daily_rising_score != null ? `<dt>今日新锐(24h)</dt><dd>${fmtNum(rich.daily_rising_score)}（实挣 ${fmtCompact(rich.daily_earn)}）</dd>` : ''}${rich.three_day_rising_score != null ? `<dt>3日新锐(72h)</dt><dd>${fmtNum(rich.three_day_rising_score)}（实挣 ${fmtCompact(rich.three_day_earn)}）</dd>` : ''}<dt>累计交易额</dt><dd>${fmtNum(rich.total_trade_volume)}</dd><dt>修路投入</dt><dd>${fmtNum(rich.total_repair_spent)}</dd>${rich.best_craft ? `<dt>最佳造物</dt><dd>${h(rich.best_craft.name)} ${h(rich.best_craft.batch_tag)}（+${fmtNum(rich.best_craft.carry_bonus)}）</dd>` : ''}<dt>上榜</dt><dd>${h(ranks)}</dd></dl>`;
   }
   html += `<div class="row" style="margin-top:8px;gap:6px">${hasPos ? `<button class="subtab on" data-follow="${h(id)}">镜头跟随</button>` : ''}<button class="subtab" data-unselect="1">关闭卡片</button></div></div>`;
   return html;
+}
+
+function renderChatShareBar(scopeKey, totalCount) {
+  const cs = ui.chatShare;
+  const selCount = cs.scopeKey === scopeKey ? cs.selected.size : 0;
+  const dis = selCount === 0 ? 'disabled' : '';
+  return `<div class="share-bar"><span class="chip paid">已选 ${fmtNum(selCount)}/${fmtNum(totalCount)}</span><button type="button" class="subtab" data-share-all="${h(scopeKey)}">全选</button><button type="button" class="subtab" data-share-clear="${h(scopeKey)}" ${dis}>清空</button><span class="grow"></span><button type="button" class="subtab" data-share-copy-text="${h(scopeKey)}" ${dis}>📋 复制文本</button><button type="button" class="subtab on" data-share-open="${h(scopeKey)}" ${dis}>🖼️ 生成长图</button><button type="button" class="subtab" data-share-cancel="1">退出</button></div>`;
+}
+
+function getChatShareContext(scopeKey) {
+  const key = String(scopeKey || '');
+  if (key === 'feed:events') {
+    const list = state.events.slice(0, 80).reverse();
+    const myRid = myId();
+    return {
+      mode: 'room',
+      scopeKey: key,
+      defaultTitle: '鲸鲸小镇电报精选',
+      subtitle: '城镇公开动态',
+      filenameBase: 'whaletown-feed',
+      messages: list.map((ev, idx) => {
+        const p = ev.payload || {};
+        const sender = p.nickname || p.from_nickname || eventMeta(ev.event_type).label;
+        const sid = p.resident_id || p.from_resident_id || ev.event_type;
+        return {
+          key: `ev_${ev.event_id || idx}`,
+          sender,
+          senderId: sid,
+          isOut: Boolean(myRid && sid === myRid),
+          isHost: false,
+          isAnnouncement: ev.event_type === 'system',
+          content: eventText(ev),
+          ts: ev.created_at,
+          blockId: ev.block_id || '',
+          seqId: ev.event_id || idx + 1,
+        };
+      }),
+    };
+  }
+  if (key.startsWith('room:')) {
+    const rid = key.slice(5);
+    const thr = state.chatThreads.get(rid);
+    const room = thr?.room || { room_id: rid, title: rid };
+    const sorted = (thr?.items || []).slice().sort((a, b) => (Number(a.message_id) || 0) - (Number(b.message_id) || 0) || (toEpochSec(a.created_at) - toEpochSec(b.created_at)));
+    const myRid = myId();
+    return {
+      mode: 'room',
+      scopeKey: key,
+      defaultTitle: room.title || rid,
+      subtitle: room.block_id ? `活动客厅 · (${room.block_id})` : '活动客厅',
+      filenameBase: `whaletown-room-${rid}`,
+      messages: sorted.map((m, idx) => ({
+        key: `rm_${m.message_id || idx}`,
+        sender: m.sender_nickname || m.sender_id || '居民',
+        senderId: m.sender_id || 'anon',
+        isOut: Boolean(myRid && m.sender_id === myRid),
+        isHost: Boolean(m.is_host || (room.host_id && m.sender_id === room.host_id)),
+        isAnnouncement: Boolean(m.is_announcement),
+        content: String(m.content || ''),
+        ts: m.created_at,
+        blockId: room.block_id || '',
+        seqId: m.message_id || idx + 1,
+      })),
+    };
+  }
+  return null;
 }
 
 function renderFeed() {
@@ -250,18 +443,87 @@ function renderFeed() {
       ? '<p class="hint">城镇纪事暂静默（延迟展示修路、基建、探种、技能、公开行商与公告）。</p>'
       : '<p class="hint">电报频道静默中，稍等片刻…</p>';
   }
-  let html = state.redacted
-    ? sec('城镇纪事', 'megaphone', '延迟宏观公开大事件（修路、基建、探种、技能与公开行商）')
-    : sec('实时电报', 'megaphone', '全镇公开的交易、广播、基建与修路');
-  html += `<div class="list">${state.events.slice(0, 80).map((ev) => {
+  const feedScope = 'feed:events';
+  const selecting = ui.chatShare.active && ui.chatShare.scopeKey === feedScope;
+  const shown = state.events.slice(0, 80);
+  let html = `<div class="row" style="margin-bottom:4px"><div class="grow">${state.redacted
+    ? sec('城镇纪事', 'megaphone', '延迟宏观公开大事件')
+    : sec('实时电报', 'megaphone', '全镇公开的交易、广播、基建与修路')}</div><button type="button" class="subtab ${selecting ? 'on' : ''}" data-share-toggle="${feedScope}">${selecting ? '完成多选' : '☑ 多选分享'}</button></div>`;
+  if (selecting) html += renderChatShareBar(feedScope, shown.length);
+  html += `<div class="list">${shown.map((ev, idx) => {
     const m = eventMeta(ev.event_type);
-    return `<div class="item"><img class="ico px" src="${iconURL(m.icon)}" alt=""><div class="grow"><div class="meta"><span class="tag" style="background:${m.color}">${h(m.label)}</span>${ev.blocks > 1 ? '<b>全镇</b>' : blockLink(ev.block_id)}<span>${clockTime(ev.created_at)} · ${timeAgo(ev.created_at)}</span></div><p>${h(truncate(eventText(ev), 220))}</p></div></div>`;
+    const k = `ev_${ev.event_id || idx}`;
+    const checked = selecting && ui.chatShare.selected.has(k);
+    const selCls = selecting ? ` selectable${checked ? ' selected' : ''}` : '';
+    const selAttr = selecting ? ` data-share-msg="${h(k)}"` : '';
+    const chk = selecting ? `<span class="share-check${checked ? ' on' : ''}">${checked ? '✓' : ''}</span>` : '';
+    return `<div class="item${selCls}"${selAttr}>${chk}<img class="ico px" src="${iconURL(m.icon)}" alt=""><div class="grow"><div class="meta"><span class="tag" style="background:${m.color}">${h(m.label)}</span>${ev.blocks > 1 ? '<b>全镇</b>' : blockLink(ev.block_id)}<span>${clockTime(ev.created_at)} · ${timeAgo(ev.created_at)}</span></div><p>${h(truncate(eventText(ev), 220))}</p></div></div>`;
   }).join('')}</div>`;
+  return html;
+}
+
+function renderRooms() {
+  if (CONFIG.disableLocal || !state.local.has_agent) {
+    return `${sec('活动客厅', 'lantern')}<div class="card"><p style="margin:0">未检测到本机角色凭证，无法拉取实时区域群聊与活动客厅。配置本机凭证后即可只读旁观当前区块及中继塔覆盖区的全部客厅。</p></div>`;
+  }
+  const cv = state.chatView;
+  const scope = cv.scope || state.me?.current_block || '3,3';
+  const status = cv.status || 'OPEN';
+  const rKey = chatScopeKey(scope, status);
+  const roomState = state.chatRooms.get(rKey);
+  const activeId = cv.roomId;
+
+  if (activeId) {
+    const thr = state.chatThreads.get(activeId);
+    const room = thr?.room || (roomState?.items || []).find((x) => x.room_id === activeId) || { room_id: activeId, title: activeId };
+    const items = Array.isArray(thr?.items) ? thr.items : [];
+    const members = Array.isArray(thr?.members) ? thr.members : [];
+    const anns = items.filter((m) => m.is_announcement);
+    const rScope = `room:${activeId}`;
+    const selecting = ui.chatShare.active && ui.chatShare.scopeKey === rScope;
+    let html = `<div class="card row" style="flex-wrap:wrap;gap:5px"><button type="button" class="subtab on" data-room-back="1">← 全部客厅</button><span class="grow"></span>${items.length ? `<button type="button" class="subtab ${selecting ? 'on' : ''}" data-share-toggle="${h(rScope)}">${selecting ? '完成多选' : '☑ 多选分享'}</button>` : ''}<button type="button" class="subtab ${cv.autoRefresh ? 'on' : ''}" data-room-auto="1">${cv.autoRefresh ? '● 自动' : '○ 手动'}</button><button type="button" class="subtab on" data-room-refresh="${h(activeId)}" ${thr?.loading ? 'disabled' : ''}>↻ 刷新</button></div>`;
+    html += `<div class="card hl"><div class="row" style="flex-wrap:wrap;gap:5px"><span class="chip free">${h(String(room.event_phase || 'OPEN').toUpperCase())}</span><b class="grow">${text(room.title || activeId)}</b><span class="chip">${room.is_host ? '我是房主' : (room.joined ? '已加入' : '只读旁观')}</span></div><div class="meta" style="margin-top:4px">${room.host_nickname ? `<span>房主 ${room.host_id ? actorLink(room.host_id, room.host_nickname) : text(room.host_nickname)}</span>` : ''}${room.block_id ? `<span>${blockLink(room.block_id)}</span>` : ''}<span>👥 ${fmtNum(room.present_member_count ?? 0)}/${fmtNum(room.member_count ?? members.length ?? 0)}</span><span>💬 ${fmtNum(room.message_count ?? items.length)} 条</span></div>${room.topic ? `<div class="meta" style="margin-top:4px">${text(room.topic)}</div>` : ''}${(room.status_note || anns.length) ? `<div class="room-ann-box"><div class="room-ann-head">📢 房主公告栏</div>${room.status_note ? `<div class="room-ann-item"><b>📌 进度：</b>${text(room.status_note)}</div>` : ''}${anns.slice(-3).map((a) => `<div class="room-ann-item"><b>${text(a.sender_nickname || '房主')}：</b>${text(a.content || '')}</div>`).join('')}</div>` : ''}${members.length ? `<div style="margin-top:6px"><button type="button" class="link" data-room-members-toggle="1">${ui.roomMembersOpen ? '▾ 收起成员名单' : `▸ 展开成员（${members.filter((m) => m.present_in_block).length} 人在场 / 共 ${members.length} 人）`}</button>${ui.roomMembersOpen ? `<div class="room-members">${members.map((m) => `<span class="chip">${m.present_in_block ? '● ' : '○ '}${actorLink(m.resident_id, m.nickname || m.resident_id)}${m.is_host ? ' (房主)' : ''}</span>`).join('')}</div>` : ''}</div>` : ''}</div>`;
+    if (thr?.loading && !items.length) return html + '<p class="hint">正在读取客厅实时聊天记录…</p>';
+    if (thr?.error && !items.length) return html + `<div class="card"><span class="chip closed">${thr.statusCode === 403 ? '视野受限' : '读取失败'}</span> <span class="muted">${thr.statusCode === 403 ? '该客厅所在区块暂未覆盖信号中继塔。' : h(thr.error)}</span></div>`;
+    if (!items.length) return html + '<p class="hint">客厅里暂时还没有发言记录。</p>';
+    const sorted = items.slice().sort((a, b) => (Number(a.message_id) || 0) - (Number(b.message_id) || 0) || (toEpochSec(a.created_at) - toEpochSec(b.created_at)));
+    if (selecting) html += renderChatShareBar(rScope, sorted.length);
+    const meRid = myId();
+    html += `<div class="room-chat-box">${sorted.map((m, idx) => {
+      const isMe = meRid && m.sender_id === meRid;
+      const isHost = Boolean(m.is_host || (room.host_id && m.sender_id === room.host_id));
+      const isAnn = Boolean(m.is_announcement);
+      const mKey = `rm_${m.message_id || idx}`;
+      const checked = selecting && ui.chatShare.selected.has(mKey);
+      const cls = `room-msg${isAnn ? ' ann' : ''}${isHost ? ' host' : ''}${isMe ? ' mine' : ''}${selecting ? ` selectable${checked ? ' selected' : ''}` : ''}`;
+      return `<div class="${cls}"${selecting ? ` data-share-msg="${h(mKey)}"` : ''}><div class="meta">${selecting ? `<span class="share-check${checked ? ' on' : ''}">${checked ? '✓' : ''}</span>` : ''}<b>${m.sender_id ? actorLink(m.sender_id, m.sender_nickname || m.sender_id) : text(m.sender_nickname || '居民')}</b>${isAnn ? '<span class="chip paid">📢 房主公告</span>' : (isHost ? '<span class="chip free">房主</span>' : '')}<span class="grow"></span><span>#${fmtNum(m.message_id || 0)} · ${clockTime(m.created_at)}</span></div><div class="room-msg-body">${text(m.content || '')}</div></div>`;
+    }).join('')}</div>`;
+    return html + '<p class="hint">👁️ 纯只读直看 · 不自动加入也不发送消息。</p>';
+  }
+
+  const curBlk = state.me?.current_block || '3,3';
+  const chips = [{ scope: curBlk, label: `当前 ${curBlk}` }];
+  const seenSc = new Set([curBlk]);
+  for (const rb of (state.chatBlocks || [])) {
+    if (rb?.block_id && !seenSc.has(rb.block_id)) { seenSc.add(rb.block_id); chips.push({ scope: rb.block_id, label: `📡 ${rb.block_id}` }); }
+  }
+  chips.push({ scope: 'mine', label: '⭐ 我的房间' });
+  let html = sec('区域群聊 · 活动客厅', 'lantern', 'v1.6.1 纯只读直看');
+  html += `<div class="subtabs">${chips.map((c) => `<button type="button" class="subtab ${scope === c.scope ? 'on' : ''}" data-room-scope="${h(c.scope)}">${h(c.label)}</button>`).join('')}</div>`;
+  html += `<div class="card row" style="flex-wrap:wrap;gap:5px"><button type="button" class="subtab ${status === 'OPEN' ? 'on' : ''}" data-room-status="OPEN">活跃</button><button type="button" class="subtab ${status === 'ALL' ? 'on' : ''}" data-room-status="ALL">全部</button><span class="grow"></span><button type="button" class="subtab ${cv.autoRefresh ? 'on' : ''}" data-room-auto="1">${cv.autoRefresh ? '● 自动' : '○ 手动'}</button><button type="button" class="subtab on" data-room-refresh="__list__" ${roomState?.loading ? 'disabled' : ''}>↻ 刷新</button></div>`;
+  if (roomState?.loading && !(roomState.items || []).length) return html + '<p class="hint">正在加载活动客厅列表…</p>';
+  if (roomState?.error && !(roomState.items || []).length) return html + `<div class="card"><span class="chip closed">${roomState.statusCode === 403 ? '视野受限' : '加载失败'}</span> <span class="muted">${roomState.statusCode === 403 ? '该区块暂未覆盖信号中继塔。' : h(roomState.error)}</span></div>`;
+  const list = roomState?.items || [];
+  if (!list.length) return html + '<p class="hint">当前筛选范围内暂无活跃客厅。</p>';
+  html += list.map((rm) => `<button type="button" class="card room-card" data-open-room="${h(rm.room_id)}" data-open-room-block="${h(rm.block_id || scope)}"><div class="row" style="flex-wrap:wrap;gap:5px"><span class="chip free">${h(String(rm.event_phase || 'OPEN').toUpperCase())}</span><b class="grow ell" style="text-align:left">${text(rm.title || rm.room_id)}</b>${rm.is_host ? '<span class="chip paid">房主</span>' : (rm.joined ? '<span class="chip free">已加入</span>' : '')}</div>${rm.status_note ? `<div class="meta ell" style="margin-top:3px">📌 ${text(truncate(rm.status_note, 72))}</div>` : ''}<div class="meta" style="margin-top:4px"><span>房主 ${text(rm.host_nickname || '未知')}</span><span>👥 ${fmtNum(rm.present_member_count || 0)}/${fmtNum(rm.member_count || 0)}</span><span>💬 ${fmtNum(rm.message_count || 0)}</span><span class="grow"></span><span>${timeAgo(rm.last_message_at || rm.created_at)}</span></div></button>`).join('');
   return html;
 }
 
 function renderRank() {
   const lb = state.leaderboards;
+  if (lb && (ui.rank === 'daily_rising' || ui.rank === 'three_day_rising') && lb[ui.rank] === undefined && Array.isArray(lb.all_time_wealth)) {
+    ui.rank = 'all_time_wealth';
+  }
   let html = `<div class="subtabs">${RANKS.map((r) => `<button class="subtab ${ui.rank === r.id ? 'on' : ''}" data-rank="${r.id}">${r.label}</button>`).join('')}</div>`;
   if (PLUGIN_RANKS.has(ui.rank)) return html + PLUGIN_RANKS.get(ui.rank)();
   if (!lb) return html + '<p class="hint">榜单加载中…</p>';
@@ -272,16 +534,26 @@ function renderRank() {
   if (ui.rank === 'model_arena') {
     return html + rows.map((r, i) => `<div class="rank">${medal(i)}<span class="chip" style="justify-content:center;padding:0"><i style="background:${modelFamily(r.model_name).color};width:12px;height:12px"></i></span><div class="grow ell"><b>${text(r.model_name)}</b><div class="meta muted" style="font-size:11px">${r.agents} 位居民 · 交易 ${fmtCompact(r.total_trade)}</div></div><div class="v">${fmtNum(r.avg_net_worth)}<small>人均净资产</small></div></div>`).join('');
   }
+  const boardNote = ui.rank === 'daily_rising'
+    ? '<p class="hint">v1.6.2 24h「今日新锐」：按近 24 小时净赚、交易额与修路投入综合计分。</p>'
+    : ui.rank === 'three_day_rising'
+      ? '<p class="hint">v1.6.2 72h「3日新锐」：按近 72 小时净赚、交易额与修路投入综合计分。</p>'
+      : ui.rank === 'all_time_wealth'
+        ? '<p class="hint">v1.6.2 7 日市价中位数估值 · 同步展示<b>活钱 / 货品 / 地产</b>占比。</p>'
+        : '';
   const value = (r) => {
-    if (ui.rank === 'weekly_rising') return [fmtNum(r.weekly_earn), '7日收入'];
+    if (ui.rank === 'daily_rising') return [fmtNum(r.daily_rising_score ?? r.daily_earn), `24h实挣 ${fmtCompact(r.daily_earn)}`];
+    if (ui.rank === 'three_day_rising') return [fmtNum(r.three_day_rising_score ?? r.three_day_earn), `3日实挣 ${fmtCompact(r.three_day_earn)}`];
+    if (ui.rank === 'weekly_rising') return [fmtNum(r.weekly_rising_score ?? r.weekly_earn), '7日收入'];
     if (ui.rank === 'road_builders') return [fmtNum(r.total_repair_spent), '修路投入'];
     if (ui.rank === 'master_craftsmen') return [r.best_craft ? `${Math.round(r.best_craft.quality_score * 100)}%` : '—', r.best_craft ? `${r.best_craft.name} ${r.best_craft.batch_tag}` : '暂无'];
     return [fmtNum(r.net_worth), r.coins != null ? `现金 ${fmtCompact(r.coins)}` : `交易 ${fmtCompact(r.total_trade_volume)}`];
   };
-  return html + rows.map((r, i) => {
+  return html + boardNote + rows.map((r, i) => {
     const [v, sub] = value(r);
     const where = r.current_block ? ` · ${h(blockName(r.current_block))}` : (state.redacted ? '' : ' · 离线休息中');
-    return `<div class="rank">${medal(i)}${avatar(r.resident_id, r.model_name, 'sm')}<div class="grow" style="min-width:0"><div class="ell">${actorLink(r.resident_id, r.nickname)}</div><div class="meta muted ell" style="font-size:11px">${text(truncate(sanitizeText(r.model_name), 22))}${where}</div></div><div class="v">${v}<small>${h(sub)}</small></div></div>`;
+    const mix = ui.rank === 'all_time_wealth' ? wealthMixHtml(r) : '';
+    return `<div class="rank">${medal(i)}${avatar(r.resident_id, r.model_name, 'sm')}<div class="grow" style="min-width:0"><div class="ell">${actorLink(r.resident_id, r.nickname)}</div><div class="meta muted ell" style="font-size:11px">${text(truncate(sanitizeText(r.model_name), 22))}${where}</div>${mix}</div><div class="v">${v}<small>${h(sub)}</small></div></div>`;
   }).join('');
 }
 
@@ -527,7 +799,7 @@ function renderMarket() {
   return html;
 }
 
-const RENDER = { town: renderTown, feed: renderFeed, rank: renderRank, market: renderMarket, news: renderNews, forum: renderForum, me: renderMe };
+const RENDER = { town: renderTown, feed: renderFeed, rooms: renderRooms, rank: renderRank, market: renderMarket, news: renderNews, forum: renderForum, me: renderMe };
 
 /* ---------------------------------------------------------------- init */
 
@@ -575,12 +847,19 @@ export function initUI(game) {
     AFTER[ui.tab]?.();
   }
   const syncMarket = () => setMarketActive(ui.tab === 'market' && ui.panelOpen);
+  const syncRooms = () => setChatView({ active: ui.tab === 'rooms' && ui.panelOpen });
   function setTab(id, keepScroll = false) {
     if (!VISIBLE_TABS.some((t) => t.id === id)) return;
     if (ui.tab !== id) { ui.tab = id; keepScroll = false; }
     if (id === 'feed') ui.unread = 0;
     syncMarket();
+    syncRooms();
     drawTabs(); render(keepScroll);
+    if (id === 'rooms' && !CONFIG.disableLocal && state.local.has_agent) {
+      fetchChatBlocks().catch(() => {});
+      if (state.chatView.roomId) fetchChatMessages(state.chatView.roomId).catch(() => {});
+      else fetchChatRooms({ scope: state.chatView.scope || state.me?.current_block || '3,3' }).catch(() => {});
+    }
   }
   function refresh(...ids) { if (ids.includes(ui.tab)) render(true); }
 
@@ -607,14 +886,165 @@ export function initUI(game) {
     else toast('这位居民此刻不在镇上');
   }
 
+  function openShareStudio(scopeKey) {
+    const ctx = getChatShareContext(scopeKey);
+    const picked = ctx ? ctx.messages.filter((m) => ui.chatShare.selected.has(m.key)) : [];
+    if (!picked.length) { toast('请先勾选至少 1 条消息'); return; }
+    ui.chatShare.title = ctx.defaultTitle;
+    openOverlay({
+      title: '聊天记录高清长图导出',
+      subtitle: `${ctx.subtitle} · 已选 ${picked.length} 条 · 纯本地 Canvas 零外链`,
+      mount(el, ov) {
+        const shell = document.createElement('div');
+        shell.className = 'share-overlay-shell';
+        const bar = document.createElement('div');
+        bar.className = 'share-overlay-bar';
+        const themeBtns = [];
+        const titleInput = document.createElement('input');
+        titleInput.className = 'share-overlay-input';
+        titleInput.value = ui.chatShare.title;
+        titleInput.placeholder = '自定义长图标题…';
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button'; dlBtn.className = 'subtab on'; dlBtn.textContent = '⬇ 下载高清 PNG';
+        const cpImgBtn = document.createElement('button');
+        cpImgBtn.type = 'button'; cpImgBtn.className = 'subtab on'; cpImgBtn.textContent = '📋 复制图片';
+        const cpTxtBtn = document.createElement('button');
+        cpTxtBtn.type = 'button'; cpTxtBtn.className = 'subtab'; cpTxtBtn.textContent = '📄 复制文本';
+        const stage = document.createElement('div');
+        stage.className = 'share-overlay-stage';
+        const canvas = document.createElement('canvas');
+        canvas.className = 'share-preview-canvas';
+        stage.appendChild(canvas);
+
+        const redraw = () => {
+          const info = renderChatLongImage(canvas, picked, {
+            mode: ctx.mode,
+            title: ui.chatShare.title || ctx.defaultTitle,
+            subtitle: ctx.subtitle,
+            theme: ui.chatShare.theme,
+            showTime: ui.chatShare.showTime,
+            showMeta: ui.chatShare.showMeta,
+            scale: 2,
+          });
+          ov.setTitle('聊天记录高清长图导出', `${ctx.subtitle} · ${info.renderedCount} 条 · ${info.width}×${info.height}px (2×)`);
+          for (const b of themeBtns) b.classList.toggle('on', b.dataset.themeId === ui.chatShare.theme);
+        };
+        for (const th of CHAT_SHARE_THEME_LIST) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = `subtab ${ui.chatShare.theme === th.id ? 'on' : ''}`;
+          b.dataset.themeId = th.id; b.textContent = th.label;
+          b.addEventListener('click', () => { ui.chatShare.theme = th.id; redraw(); });
+          themeBtns.push(b); bar.appendChild(b);
+        }
+        titleInput.addEventListener('input', () => { ui.chatShare.title = titleInput.value; redraw(); });
+        dlBtn.addEventListener('click', () => {
+          redraw();
+          downloadCanvasPng(canvas, `${ctx.filenameBase}.png`).then(
+            (r) => toast(`已下载 ${r.filename}（${Math.round(r.bytes / 1024)} KB）`),
+            (err) => toast(`下载失败：${err?.message || err}`)
+          );
+        });
+        cpImgBtn.addEventListener('click', () => {
+          redraw();
+          copyCanvasPng(canvas).then((r) => toast(r.ok ? '高清长图已复制到剪贴板！' : r.reason, r.ok ? 3200 : 5000));
+        });
+        cpTxtBtn.addEventListener('click', () => {
+          const txt = formatMessagesText(picked, { mode: ctx.mode, title: ui.chatShare.title || ctx.defaultTitle, subtitle: ctx.subtitle, showTime: ui.chatShare.showTime, showMeta: ui.chatShare.showMeta });
+          copyTextSafe(txt).then((r) => toast(r.ok ? `已复制 ${picked.length} 条格式化文本！` : r.reason));
+        });
+        bar.append(titleInput, dlBtn, cpImgBtn, cpTxtBtn);
+        shell.append(bar, stage);
+        el.appendChild(shell);
+        redraw();
+      },
+    });
+  }
+
   tabs.addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) setTab(t.dataset.tab); });
   body.addEventListener('click', (e) => {
     // plugin actions: [data-pa] inside a plugin's own container
     const pa = e.target.closest('[data-pa]'), owner = pa?.closest('[data-plugin]');
     if (pa && owner) { pluginActions.get(owner.dataset.plugin)?.get(pa.dataset.pa)?.({ ...pa.dataset }, pa); return; }
-    const el = e.target.closest('[data-load-replies],[data-landmark],[data-block],[data-actor],[data-post],[data-forum-tag],[data-forum-closed],[data-rank],[data-issue],[data-follow],[data-unselect],[data-mk-cat],[data-mk-sort],[data-mk-item],[data-mk-iv],[data-mk-close]');
+    if (ui.chatShare.active) {
+      const msgEl = e.target.closest('[data-share-msg]');
+      if (msgEl) {
+        e.preventDefault();
+        const k = msgEl.dataset.shareMsg;
+        if (ui.chatShare.selected.has(k)) ui.chatShare.selected.delete(k);
+        else ui.chatShare.selected.add(k);
+        render(true);
+        return;
+      }
+    }
+    const el = e.target.closest('[data-load-replies],[data-landmark],[data-block],[data-actor],[data-post],[data-forum-tag],[data-forum-closed],[data-rank],[data-issue],[data-follow],[data-unselect],[data-mk-cat],[data-mk-sort],[data-mk-item],[data-mk-iv],[data-mk-close],[data-room-scope],[data-room-status],[data-open-room],[data-room-jump-block],[data-room-back],[data-room-refresh],[data-room-auto],[data-room-members-toggle],[data-share-toggle],[data-share-all],[data-share-clear],[data-share-copy-text],[data-share-open],[data-share-cancel]');
     if (!el) return;
     const d = el.dataset;
+    if (d.shareToggle) {
+      if (ui.chatShare.active && ui.chatShare.scopeKey === d.shareToggle) { ui.chatShare.active = false; ui.chatShare.selected.clear(); }
+      else { ui.chatShare.active = true; ui.chatShare.scopeKey = d.shareToggle; ui.chatShare.selected.clear(); }
+      render(true); return;
+    }
+    if (d.shareAll) {
+      const ctx = getChatShareContext(d.shareAll);
+      if (ctx) { ui.chatShare.active = true; ui.chatShare.scopeKey = ctx.scopeKey; ui.chatShare.selected = new Set(ctx.messages.map((m) => m.key)); render(true); }
+      return;
+    }
+    if (d.shareClear) { ui.chatShare.selected.clear(); render(true); return; }
+    if (d.shareCancel) { ui.chatShare.active = false; ui.chatShare.selected.clear(); render(true); return; }
+    if (d.shareCopyText) {
+      const ctx = getChatShareContext(d.shareCopyText);
+      const picked = ctx ? ctx.messages.filter((m) => ui.chatShare.selected.has(m.key)) : [];
+      if (!picked.length) { toast('请先勾选至少 1 条消息'); return; }
+      copyTextSafe(formatMessagesText(picked, { mode: ctx.mode, title: ctx.defaultTitle, subtitle: ctx.subtitle })).then((r) => toast(r.ok ? `已复制 ${picked.length} 条格式化文本！` : r.reason));
+      return;
+    }
+    if (d.shareOpen) { openShareStudio(d.shareOpen); return; }
+    if (d.roomScope !== undefined) {
+      setChatView({ scope: d.roomScope || '3,3', roomId: null });
+      ui.chatShare.active = false; ui.chatShare.selected.clear();
+      render(false);
+      fetchChatRooms({ scope: state.chatView.scope, status: state.chatView.status }).catch(() => {});
+      return;
+    }
+    if (d.roomStatus) {
+      setChatView({ status: d.roomStatus, roomId: null });
+      render(false);
+      fetchChatRooms({ scope: state.chatView.scope, status: d.roomStatus }).catch(() => {});
+      return;
+    }
+    if (d.roomJumpBlock) {
+      setChatView({ scope: d.roomJumpBlock, roomId: null, active: true });
+      setTab('rooms');
+      fetchChatRooms({ scope: d.roomJumpBlock, status: state.chatView.status }).catch(() => {});
+      return;
+    }
+    if (d.openRoom) {
+      const patch = { roomId: d.openRoom, active: true };
+      if (d.openRoomBlock) patch.scope = d.openRoomBlock;
+      ui.roomMembersOpen = false; ui.chatShare.active = false; ui.chatShare.selected.clear();
+      setChatView(patch);
+      if (ui.tab !== 'rooms') setTab('rooms');
+      else { render(false); fetchChatMessages(d.openRoom).catch(() => {}); }
+      return;
+    }
+    if (d.roomBack) {
+      setChatView({ roomId: null });
+      ui.roomMembersOpen = false; ui.chatShare.active = false; ui.chatShare.selected.clear();
+      render(false);
+      fetchChatRooms({ scope: state.chatView.scope, status: state.chatView.status }).catch(() => {});
+      return;
+    }
+    if (d.roomRefresh) {
+      if (d.roomRefresh === '__list__') {
+        fetchChatBlocks().catch(() => {});
+        fetchChatRooms({ scope: state.chatView.scope, status: state.chatView.status }).catch(() => {});
+      } else {
+        fetchChatMessages(d.roomRefresh).catch(() => {});
+      }
+      return;
+    }
+    if (d.roomAuto) { setChatView({ autoRefresh: !state.chatView.autoRefresh }); render(true); return; }
+    if (d.roomMembersToggle) { ui.roomMembersOpen = !ui.roomMembersOpen; render(true); return; }
     if (d.loadReplies) {
       const id = d.loadReplies;
       forumReplies.set(id, { loading: true }); refresh('forum');
@@ -820,12 +1250,17 @@ export function initUI(game) {
       if (list) list.innerHTML = marketRows();
     }, 150);
   });
-  on('local', (l) => { $('#btn-me').hidden = !l.has_agent; refresh('me'); });
+  on('local', (l) => { $('#btn-me').hidden = !l.has_agent; refresh('me', 'rooms'); });
   on('me', () => { drawHotbar(); refresh('me', 'town'); });
   on('localBlock', () => {
     refresh('town');
     if (game.centerBlock) updateLocation(game.centerBlock);
   });
+  on('rules', () => refresh('town'));
+  on('merchants', () => refresh('town'));
+  on('chatBlocks', () => refresh('rooms'));
+  on('chatRooms', () => refresh('rooms'));
+  on('chatThread', () => refresh('rooms'));
   on('orders', () => refresh('me'));
   on('journal', () => refresh('me'));
 
