@@ -1,0 +1,91 @@
+/* Styles & optional UI appearance themes for the `whaletown-plus` standard plugin */
+
+/* ---- Optional UI Appearance Themes (pure CSS variables, zero core edits) ---- */
+:root[data-wtp-theme="starlight"] {
+  --ink: #eef4ff;
+  --text: #dce7fa;
+  --muted: #93a8cc;
+  --paper: #192438;
+  --paper-2: #22324d;
+  --paper-3: #2a3e60;
+  --wood: #5d7bb0;
+  --gold: #f4c553;
+}
+:root[data-wtp-theme="starlight"] #hud-title h1 { color: #ffe7a3; }
+:root[data-wtp-theme="starlight"] .card,
+:root[data-wtp-theme="starlight"] .item,
+:root[data-wtp-theme="starlight"] .rank { background: #21304a; color: var(--text); }
+:root[data-wtp-theme="starlight"] .card.hl { background: #263959; }
+:root[data-wtp-theme="starlight"] .subtab { background: #22324d; color: #c7d9f7; }
+:root[data-wtp-theme="starlight"] .subtab.on { background: #f0be4a; color: #192438; }
+:root[data-wtp-theme="starlight"] .chat-box,
+:root[data-wtp-theme="starlight"] .room-chat-box { background: #162134; box-shadow: 0 0 0 2px #3b537d; }
+:root[data-wtp-theme="starlight"] .bubble.in,
+:root[data-wtp-theme="starlight"] .room-msg { background: #22334f; color: #e8f0ff; box-shadow: 0 0 0 1.5px #44608f; }
+:root[data-wtp-theme="starlight"] .bubble.out,
+:root[data-wtp-theme="starlight"] .room-msg.mine { background: #2d4670; color: #fff5d6; box-shadow: 0 0 0 1.5px #668bc4; }
+:root[data-wtp-theme="starlight"] .share-bar { background: #243654; box-shadow: 0 0 0 2px #f0be4a; }
+:root[data-wtp-theme="starlight"] #panel,
+:root[data-wtp-theme="starlight"] #panel-body { background: #192438; }
+:root[data-wtp-theme="mint"] #panel,
+:root[data-wtp-theme="mint"] #panel-body { background: #e6f5ee; }
+:root[data-wtp-theme="royal"] #panel,
+:root[data-wtp-theme="royal"] #panel-body { background: #fbf0e6; }
+
+:root[data-wtp-theme="mint"] {
+  --ink: #1e3b34;
+  --text: #24473e;
+  --muted: #587f74;
+  --paper: #e6f5ee;
+  --paper-2: #d3ebdf;
+  --paper-3: #bfe0d0;
+  --wood: #3f8a74;
+  --gold: #e6a92e;
+}
+:root[data-wtp-theme="mint"] #hud-title h1 { color: #1c4d40; }
+
+:root[data-wtp-theme="royal"] {
+  --ink: #3c2231;
+  --text: #4a293b;
+  --muted: #8a5b73;
+  --paper: #fbf0e6;
+  --paper-2: #f5dfce;
+  --paper-3: #ecc9b2;
+  --wood: #9b4b67;
+  --gold: #e8b030;
+}
+:root[data-wtp-theme="royal"] #hud-title h1 { color: #7d2846; }
+
+/* ---- Plugin Sidebar & Rank Sub-tab Components ---- */
+[data-plugin="whaletown-plus"] .wtp-subtabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+[data-plugin="whaletown-plus"] .wtp-note { font-size: 11.5px; color: var(--muted); margin: 0 0 8px; }
+[data-plugin="whaletown-plus"] .wtp-wealth-bar { display: flex; height: 6px; width: 100%; overflow: hidden; margin-top: 4px; background: rgba(74, 46, 26, 0.14); border: 1px solid rgba(74, 46, 26, 0.28); }
+[data-plugin="whaletown-plus"] .wtp-wealth-bar i { display: block; height: 100%; }
+[data-plugin="whaletown-plus"] .wtp-w-cash { background: #d69828; }
+[data-plugin="whaletown-plus"] .wtp-w-items { background: #3f8f6b; }
+[data-plugin="whaletown-plus"] .wtp-w-land { background: #5a74b8; }
+[data-plugin="whaletown-plus"] .wtp-wealth-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 10.5px; color: var(--muted); }
+[data-plugin="whaletown-plus"] .wtp-subsidy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; font-size: 11.5px; }
+[data-plugin="whaletown-plus"] .wtp-subsidy-grid > div { display: flex; flex-direction: column; padding: 4px 6px; background: rgba(255, 248, 226, 0.55); border: 1px solid rgba(110, 74, 38, 0.22); }
+[data-plugin="whaletown-plus"] .wtp-rings { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+[data-plugin="whaletown-plus"] .wtp-sealed { background: #efe4ff !important; color: #532c8a !important; font-weight: 700; }
+[data-plugin="whaletown-plus"] .wtp-softclose { background: #ffe4d6 !important; color: #9c2e19 !important; font-weight: 800; }
+[data-plugin="whaletown-plus"] .wtp-share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 8px; margin-bottom: 6px; background: #fff5d6; box-shadow: 0 0 0 2px #b97a41; }
+[data-plugin="whaletown-plus"] .wtp-msg-list { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; padding: 6px; background: var(--paper-2); box-shadow: 0 0 0 1.5px rgba(110, 74, 38, 0.35); }
+[data-plugin="whaletown-plus"] .wtp-msg { text-align: left; width: 100%; border: 0; padding: 7px 9px; background: var(--paper); box-shadow: 0 0 0 1.5px rgba(138, 106, 63, 0.45); display: flex; flex-direction: column; gap: 3px; }
+[data-plugin="whaletown-plus"] .wtp-msg.on { box-shadow: inset 3px 0 0 #c84b31, 0 0 0 2px #c84b31; background: #fff1cb; color: #3b2a1e; }
+[data-plugin="whaletown-plus"] .wtp-msg-head { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+[data-plugin="whaletown-plus"] .wtp-check { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border: 1.5px solid #8a6238; background: #fffaf0; color: #fff; font-size: 10px; font-weight: 900; }
+[data-plugin="whaletown-plus"] .wtp-check.on { background: #c84b31; border-color: #7d2817; }
+[data-plugin="whaletown-plus"] .wtp-msg-body { font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+[data-plugin="whaletown-plus"] .wtp-theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+[data-plugin="whaletown-plus"] .wtp-theme-btn { border: 0; padding: 8px; text-align: left; background: var(--paper-2); box-shadow: 0 0 0 1.5px rgba(110, 74, 38, 0.35); display: flex; flex-direction: column; gap: 3px; }
+[data-plugin="whaletown-plus"] .wtp-theme-btn.on { box-shadow: 0 0 0 2.5px #c84b31; }
+
+/* ---- Fullscreen Overlay Studio (mounted via api.ui.openOverlay) ---- */
+.wtp-overlay-shell { display: flex; flex-direction: column; height: 100%; gap: 10px; padding: 10px; box-sizing: border-box; color: var(--ink); }
+.wtp-overlay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; background: var(--paper); box-shadow: 0 0 0 2px #8a6238; }
+.wtp-overlay-input { flex: 1 1 220px; padding: 5px 8px; border: 1.5px solid #8a6238; background: #fffaf0; color: #3b2a1e; font: inherit; }
+.wtp-overlay-stage { flex: 1 1 auto; overflow: auto; background: #2c1c10; padding: 14px; box-shadow: inset 0 0 0 2px #140c06; text-align: center; }
+.wtp-overlay-canvas { display: block; width: 100%; max-width: 600px; height: auto; margin: 0 auto; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.wtp-import-area { width: 100%; min-height: 140px; padding: 8px; border: 1.5px solid #8a6238; background: #fffaf0; color: #3b2a1e; font: 12.5px/1.5 monospace; resize: vertical; }
